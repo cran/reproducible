@@ -117,13 +117,15 @@ if (requireNamespace("terra", quietly = TRUE) &&
   # 1 step for each layer
   # 1st step -- get study area
   studyArea <- prepInputs(localFileLuxSm, fun = "terra::vect") # default is sf::st_read
-  # 2nd step: make the input data layer like the studyArea map
-  # Test only relevant if connected to internet -- so using try just in case
-  elevForStudy <- try(prepInputs(url = remoteTifUrl, to = studyArea, res = 250,
-                                 destinationPath = dPath, useCache = FALSE))
 
-  # Alternate way, one step at a time. Must know each of these steps, and perform for each layer
   \donttest{
+    # 2nd step: make the input data layer like the studyArea map
+    # Requires internet -- so using try just in case, and kept out of the
+    # timed examples (CRAN does not run \donttest)
+    elevForStudy <- try(prepInputs(url = remoteTifUrl, to = studyArea, res = 250,
+                                   destinationPath = dPath, useCache = FALSE))
+
+    # Alternate way, one step at a time. Must know each of these steps, and perform for each layer
     dir.create(dPath, recursive = TRUE, showWarnings = FALSE)
     file.copy(localFileLuxSm, file.path(dPath, basename(localFileLuxSm)))
     studyArea2 <- terra::vect(localFileLuxSm)
@@ -133,7 +135,15 @@ if (requireNamespace("terra", quietly = TRUE) &&
     Checksums(dPath, write = TRUE, files = tf)
     elevOrig <- terra::rast(tf)
     studyAreaCrs <- terra::crs(studyArea)
-    elevForStudy2 <- terra::project(elevOrig, studyAreaCrs, res = 250) |>
+    # Build an explicit target raster (same CRS as studyArea, res = 250) and
+    # project to it. Avoids the recursive `terra::project(x, char_crs, res = N)`
+    # shorthand that recent terra (~1.9) regressed with
+    # `[write] unknown option(s): xscale,yscale`.
+    elevTarget <- terra::project(terra::rast(elevOrig), studyAreaCrs)
+    elevTarget <- terra::rast(terra::ext(elevTarget),
+                              crs = terra::crs(elevTarget),
+                              resolution = 250)
+    elevForStudy2 <- terra::project(elevOrig, elevTarget) |>
       terra::mask(studyArea2) |>
       terra::crop(studyArea2)
 

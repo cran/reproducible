@@ -18,8 +18,8 @@ SystemRequirements: 'unrar' (Linux/macOS) or '7-Zip' (Windows) to work
         with '.rar' files.
 URL: https://reproducible.predictiveecology.org,
         https://github.com/PredictiveEcology/reproducible
-Date: 2026-01-07
-Version: 3.0.0
+Date: 2026-05-15
+Version: 3.1.0
 Authors@R: 
     c(person(given = "Eliot J B",
              family = "McIntire",
@@ -49,8 +49,8 @@ Authors@R:
       person(given = "His Majesty the King in Right of Canada, as represented by the Minister of Natural Resources Canada",
              role = "cph"))
 Depends: R (>= 4.3)
-Imports: cli, data.table (>= 1.10.4), digest, filelock, fpCompare, fs,
-        lobstr, methods, stats, tools, utils
+Imports: cli, data.table (>= 1.10.4), digest, filelock (>= 1.0.3),
+        fpCompare, fs, lobstr, methods, stats, tools, utils
 Suggests: archive, covr, curl (>= 7.0.0), DBI, future, geodata, glue,
         googledrive, httr, httr2 (>= 1.2.1), knitr, parallel,
         parallelly, qs2, raster (>= 3.5-15), RCurl (>= 1.95-4.8),
@@ -62,7 +62,7 @@ License: GPL-3
 VignetteBuilder: knitr, rmarkdown
 BugReports: https://github.com/PredictiveEcology/reproducible/issues
 ByteCompile: yes
-RoxygenNote: 7.3.3
+Config/roxygen2/version: 8.0.0
 Collate: 'DBI.R' 'messages.R' 'GPT2.R' 'cache-helpers.R'
         'cache-internals.R' 'robustDigest.R' 'cache.R' 'cacheGeo.R'
         'checksums.R' 'cloud.R' 'convertPaths.R' 'copy.R' 'download.R'
@@ -70,11 +70,11 @@ Collate: 'DBI.R' 'messages.R' 'GPT2.R' 'cache-helpers.R'
         'helpers.R' 'listNamed.R' 'objectSize.R' 'options.R'
         'packages.R' 'paths.R' 'pipe.R' 'postProcess.R'
         'postProcessTo.R' 'preProcess.R' 'prepInputs.R'
-        'reproducible-deprecated.R' 'reproducible-package.R' 'search.R'
-        'showCacheEtc.R' 'spatialObjects-class.R' 'terra-migration.R'
-        'zzz.R'
+        'prepInputsCOG.R' 'reproducible-deprecated.R'
+        'reproducible-package.R' 'search.R' 'showCacheEtc.R'
+        'spatialObjects-class.R' 'terra-migration.R' 'zzz.R'
 NeedsCompilation: no
-Packaged: 2026-01-08 05:16:56 UTC; emcintir
+Packaged: 2026-05-16 05:47:23 UTC; emcintir
 Author: Eliot J B McIntire [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-6914-8316>),
   Alex M Chubaty [aut] (ORCID: <https://orcid.org/0000-0001-7146-8135>),
@@ -85,4 +85,4 @@ Author: Eliot J B McIntire [aut, cre] (ORCID:
     of Natural Resources Canada [cph]
 Maintainer: Eliot J B McIntire <eliot.mcintire@canada.ca>
 Repository: CRAN
-Date/Publication: 2026-01-08 14:40:02 UTC
+Date/Publication: 2026-05-16 13:10:02 UTC

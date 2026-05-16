@@ -49,9 +49,8 @@ overflow: visible;
 }
 </style>
 <style type="text/css" data-origin="pandoc">
-html { -webkit-text-size-adjust: 100%; }
 pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span { line-height: 1.25; }
 pre > code.sourceCode > span:empty { height: 1.2em; }
 .sourceCode { overflow: visible; }
 code.sourceCode > span { color: inherit; text-decoration: inherit; }
@@ -340,7 +339,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 <h1 class="title toc-ignore">Introduction to Cache</h1>
 <h4 class="author">Eliot J. B. McIntire</h4>
-<h4 class="date">January 07 2026</h4>
+<h4 class="date">May 15 2026</h4>
 
 
 <div id="TOC">
@@ -443,7 +442,7 @@ remove caching in the code base:
 <span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a><span class="co"># No Cache</span></span>
 <span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a><span class="fu">system.time</span>(map1 <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">project</span>(ras, tmplate, <span class="at">method =</span> <span class="st">&quot;near&quot;</span>))</span></code></pre></div>
 <pre><code>##    user  system elapsed 
-##    0.03    0.00    0.05</code></pre>
+##   0.027   0.000   0.028</code></pre>
 <div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="co"># Try with memoise for this example -- for many simple cases, memoising will not be faster</span></span>
 <span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>opts <span class="ot">&lt;-</span> <span class="fu">options</span>(<span class="st">&quot;reproducible.useMemoise&quot;</span> <span class="ot">=</span> <span class="cn">TRUE</span>)</span>
 <span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co"># With Cache -- a little slower the first time because saving to disk</span></span>
@@ -455,60 +454,59 @@ remove caching in the code base:
 <span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>})</span></code></pre></div>
 <pre><code>## Saved! Cache file: b080b61ea3444bd7.rds; fn: project (and added a memoised copy)</code></pre>
 <pre><code>##    user  system elapsed 
-##    0.21    0.03    0.79</code></pre>
+##   0.388   0.121   0.478</code></pre>
 <div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="co"># faster the second time; improvement depends on size of object and time to run function</span></span>
 <span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="fu">system.time</span>({</span>
 <span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  map2 <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">project</span>(ras, tmplate, <span class="at">method =</span> <span class="st">&quot;near&quot;</span>) <span class="sc">|&gt;</span> </span>
 <span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>    <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span>
 <span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>})</span></code></pre></div>
-<pre><code>## Warning: [readValues] raster has no values</code></pre>
 <pre><code>## Object to retrieve (fn: project, b080b61ea3444bd7.rds) ...</code></pre>
 <pre><code>## Loaded! Memoised result from previous project call</code></pre>
 <pre><code>##    user  system elapsed 
-##    0.11    0.00    0.14</code></pre>
-<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="fu">options</span>(opts)</span>
-<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a></span>
-<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="fu">all.equal</span>(map1, map2, <span class="at">check.attributes =</span> <span class="cn">FALSE</span>) <span class="co"># TRUE</span></span></code></pre></div>
+##   0.175   0.001   0.176</code></pre>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">options</span>(opts)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a></span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="fu">all.equal</span>(map1, map2, <span class="at">check.attributes =</span> <span class="cn">FALSE</span>) <span class="co"># TRUE</span></span></code></pre></div>
 <pre><code>## [1] &quot;Attributes: &lt; Component \&quot;.Cache\&quot;: Component \&quot;newCache\&quot;: 1 element mismatch &gt;&quot;</code></pre>
 </div>
 <div id="caching-examples" class="section level2" number="1.3">
 <h2><span class="header-section-number">1.3</span> Caching examples</h2>
 <div id="basic-use" class="section level3" number="1.3.1">
 <h3><span class="header-section-number">1.3.1</span> Basic use</h3>
-<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">try</span>(<span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>), <span class="at">silent =</span> <span class="cn">TRUE</span>) <span class="co"># just to make sure it is clear</span></span>
-<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a></span>
-<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a><span class="fu">try</span>(<span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>), <span class="at">silent =</span> <span class="cn">TRUE</span>) <span class="co"># just to make sure it is clear</span></span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a></span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span></code></pre></div>
 <pre><code>## Saved! Cache file: aa549dd751b2f26d.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a><span class="co"># All same</span></span>
-<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="co"># All same</span></span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
 <pre><code>## Object to retrieve (fn: rnorm, aa549dd751b2f26d.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous rnorm call</code></pre>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>ranNumsD1 <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">quote</span>(<span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>))) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>ranNumsD1 <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">quote</span>(<span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>))) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
 <pre><code>## No cachePath supplied and getOption(&#39;reproducible.cachePath&#39;) is inside a temporary directory;
 ##   this will not persist across R sessions.</code></pre>
 <pre><code>## Saved! Cache file: aa549dd751b2f26d.rds; fn: rnorm</code></pre>
-<pre><code>## Saved! Cache file: 4629054c73f1eaab.rds; fn: Cache</code></pre>
-<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a>ranNumsD2 <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>)) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
+<pre><code>## Saved! Cache file: 603f3ba7e9e2c042.rds; fn: Cache</code></pre>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a>ranNumsD2 <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>)) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
 <pre><code>## No cachePath supplied and getOption(&#39;reproducible.cachePath&#39;) is inside a temporary directory;
 ##   this will not persist across R sessions.</code></pre>
 <pre><code>## Object to retrieve (fn: rnorm, aa549dd751b2f26d.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous rnorm call</code></pre>
-<pre><code>## Saved! Cache file: 9850a44f9407dcc5.rds; fn: Cache</code></pre>
-<div class="sourceCode" id="cb30"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" tabindex="-1"></a><span class="co"># pipe</span></span>
-<span id="cb30-2"><a href="#cb30-2" tabindex="-1"></a>ranNumsD3 <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
+<pre><code>## Saved! Cache file: 45c631b2206cfc1c.rds; fn: Cache</code></pre>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a><span class="co"># pipe</span></span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a>ranNumsD3 <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">10</span>, <span class="dv">16</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># recovers cached copy</span></span></code></pre></div>
 <pre><code>## Object to retrieve (fn: rnorm, aa549dd751b2f26d.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous rnorm call</code></pre>
-<div class="sourceCode" id="cb33"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" tabindex="-1"></a><span class="co"># Any minor change makes it different</span></span>
-<span id="cb33-2"><a href="#cb33-2" tabindex="-1"></a>ranNumsE <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">6</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># different</span></span></code></pre></div>
+<div class="sourceCode" id="cb32"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" tabindex="-1"></a><span class="co"># Any minor change makes it different</span></span>
+<span id="cb32-2"><a href="#cb32-2" tabindex="-1"></a>ranNumsE <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10</span>, <span class="dv">6</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir) <span class="co"># different</span></span></code></pre></div>
 <pre><code>## Saved! Cache file: d78b46a2a76d6d80.rds; fn: rnorm</code></pre>
 <div id="example-1-basic-cache-use-with-tags" class="section level4" number="1.3.1.1">
 <h4><span class="header-section-number">1.3.1.1</span> Example 1: Basic
 cache use with tags</h4>
-<div class="sourceCode" id="cb35"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb35-1"><a href="#cb35-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb34"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: adf21923cd1e50d0.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb37"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb37-1"><a href="#cb37-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb36"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: e23cab430872a0ea.rds; fn: runif</code></pre>
-<div class="sourceCode" id="cb39"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;objectName&quot;</span>))</span></code></pre></div>
+<div class="sourceCode" id="cb38"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;objectName&quot;</span>))</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
@@ -516,9 +514,9 @@ cache use with tags</h4>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         a
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:48.00612
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:19.00139
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003185034 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.001259089 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -527,12 +525,12 @@ cache use with tags</h4>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001909018 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun         0.0009067059 secs
 ## 15: e23cab430872a0ea            function                     runif
 ## 16: e23cab430872a0ea          objectName                         b
-## 17: e23cab430872a0ea            accessed 2026-01-07 21:16:48.01903
+## 17: e23cab430872a0ea            accessed 2026-05-15 22:47:19.00660
 ## 18: e23cab430872a0ea             inCloud                     FALSE
-## 19: e23cab430872a0ea   elapsedTimeDigest          0.003511906 secs
+## 19: e23cab430872a0ea   elapsedTimeDigest          0.001269817 secs
 ## 20: e23cab430872a0ea           preDigest     .FUN:881ec847b7161f3c
 ## 21: e23cab430872a0ea           preDigest      max:853b1797f54b229c
 ## 22: e23cab430872a0ea           preDigest      min:c40c00762a0dac94
@@ -541,42 +539,42 @@ cache use with tags</h4>
 ## 25: e23cab430872a0ea         object.size                        80
 ## 26: e23cab430872a0ea            fromDisk                     FALSE
 ## 27: e23cab430872a0ea          resultHash                          
-## 28: e23cab430872a0ea elapsedTimeFirstRun          0.001785994 secs
+## 28: e23cab430872a0ea elapsedTimeFirstRun         0.0009038448 secs
 ##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:48.009007
-##  2: 2026-01-07 21:16:48.009007
-##  3: 2026-01-07 21:16:48.009007
-##  4: 2026-01-07 21:16:48.009007
-##  5: 2026-01-07 21:16:48.009007
-##  6: 2026-01-07 21:16:48.009007
-##  7: 2026-01-07 21:16:48.009007
-##  8: 2026-01-07 21:16:48.009007
-##  9: 2026-01-07 21:16:48.009007
-## 10: 2026-01-07 21:16:48.009007
-## 11: 2026-01-07 21:16:48.009007
-## 12: 2026-01-07 21:16:48.009007
-## 13: 2026-01-07 21:16:48.009007
-## 14: 2026-01-07 21:16:48.009007
-## 15: 2026-01-07 21:16:48.021939
-## 16: 2026-01-07 21:16:48.021939
-## 17: 2026-01-07 21:16:48.021939
-## 18: 2026-01-07 21:16:48.021939
-## 19: 2026-01-07 21:16:48.021939
-## 20: 2026-01-07 21:16:48.021939
-## 21: 2026-01-07 21:16:48.021939
-## 22: 2026-01-07 21:16:48.021939
-## 23: 2026-01-07 21:16:48.021939
-## 24: 2026-01-07 21:16:48.021939
-## 25: 2026-01-07 21:16:48.021939
-## 26: 2026-01-07 21:16:48.021939
-## 27: 2026-01-07 21:16:48.021939
-## 28: 2026-01-07 21:16:48.021939
+##  1: 2026-05-15 22:47:19.003118
+##  2: 2026-05-15 22:47:19.003118
+##  3: 2026-05-15 22:47:19.003118
+##  4: 2026-05-15 22:47:19.003118
+##  5: 2026-05-15 22:47:19.003118
+##  6: 2026-05-15 22:47:19.003118
+##  7: 2026-05-15 22:47:19.003118
+##  8: 2026-05-15 22:47:19.003118
+##  9: 2026-05-15 22:47:19.003118
+## 10: 2026-05-15 22:47:19.003118
+## 11: 2026-05-15 22:47:19.003118
+## 12: 2026-05-15 22:47:19.003118
+## 13: 2026-05-15 22:47:19.003118
+## 14: 2026-05-15 22:47:19.003118
+## 15:  2026-05-15 22:47:19.00834
+## 16:  2026-05-15 22:47:19.00834
+## 17:  2026-05-15 22:47:19.00834
+## 18:  2026-05-15 22:47:19.00834
+## 19:  2026-05-15 22:47:19.00834
+## 20:  2026-05-15 22:47:19.00834
+## 21:  2026-05-15 22:47:19.00834
+## 22:  2026-05-15 22:47:19.00834
+## 23:  2026-05-15 22:47:19.00834
+## 24:  2026-05-15 22:47:19.00834
+## 25:  2026-05-15 22:47:19.00834
+## 26:  2026-05-15 22:47:19.00834
+## 27:  2026-05-15 22:47:19.00834
+## 28:  2026-05-15 22:47:19.00834
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb44"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb44-1"><a href="#cb44-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;^a$&quot;</span>)) <span class="co"># regular expression ... &quot;a&quot; exactly</span></span></code></pre></div>
+<div class="sourceCode" id="cb43"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;^a$&quot;</span>)) <span class="co"># regular expression ... &quot;a&quot; exactly</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
@@ -584,9 +582,9 @@ cache use with tags</h4>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         a
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:48.00612
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:19.00139
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003185034 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.001259089 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -595,24 +593,24 @@ cache use with tags</h4>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001909018 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun         0.0009067059 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:48.009007
-##  2: 2026-01-07 21:16:48.009007
-##  3: 2026-01-07 21:16:48.009007
-##  4: 2026-01-07 21:16:48.009007
-##  5: 2026-01-07 21:16:48.009007
-##  6: 2026-01-07 21:16:48.009007
-##  7: 2026-01-07 21:16:48.009007
-##  8: 2026-01-07 21:16:48.009007
-##  9: 2026-01-07 21:16:48.009007
-## 10: 2026-01-07 21:16:48.009007
-## 11: 2026-01-07 21:16:48.009007
-## 12: 2026-01-07 21:16:48.009007
-## 13: 2026-01-07 21:16:48.009007
-## 14: 2026-01-07 21:16:48.009007</code></pre>
-<div class="sourceCode" id="cb49"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>)) <span class="co"># show only cached objects made during runif call</span></span></code></pre></div>
+##  1: 2026-05-15 22:47:19.003118
+##  2: 2026-05-15 22:47:19.003118
+##  3: 2026-05-15 22:47:19.003118
+##  4: 2026-05-15 22:47:19.003118
+##  5: 2026-05-15 22:47:19.003118
+##  6: 2026-05-15 22:47:19.003118
+##  7: 2026-05-15 22:47:19.003118
+##  8: 2026-05-15 22:47:19.003118
+##  9: 2026-05-15 22:47:19.003118
+## 10: 2026-05-15 22:47:19.003118
+## 11: 2026-05-15 22:47:19.003118
+## 12: 2026-05-15 22:47:19.003118
+## 13: 2026-05-15 22:47:19.003118
+## 14: 2026-05-15 22:47:19.003118</code></pre>
+<div class="sourceCode" id="cb48"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb48-1"><a href="#cb48-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>)) <span class="co"># show only cached objects made during runif call</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
@@ -620,9 +618,9 @@ cache use with tags</h4>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: e23cab430872a0ea            function                     runif
 ##  2: e23cab430872a0ea          objectName                         b
-##  3: e23cab430872a0ea            accessed 2026-01-07 21:16:48.01903
+##  3: e23cab430872a0ea            accessed 2026-05-15 22:47:19.00660
 ##  4: e23cab430872a0ea             inCloud                     FALSE
-##  5: e23cab430872a0ea   elapsedTimeDigest          0.003511906 secs
+##  5: e23cab430872a0ea   elapsedTimeDigest          0.001269817 secs
 ##  6: e23cab430872a0ea           preDigest     .FUN:881ec847b7161f3c
 ##  7: e23cab430872a0ea           preDigest      max:853b1797f54b229c
 ##  8: e23cab430872a0ea           preDigest      min:c40c00762a0dac94
@@ -631,73 +629,73 @@ cache use with tags</h4>
 ## 11: e23cab430872a0ea         object.size                        80
 ## 12: e23cab430872a0ea            fromDisk                     FALSE
 ## 13: e23cab430872a0ea          resultHash                          
-## 14: e23cab430872a0ea elapsedTimeFirstRun          0.001785994 secs
-##                    createdDate
-##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:48.021939
-##  2: 2026-01-07 21:16:48.021939
-##  3: 2026-01-07 21:16:48.021939
-##  4: 2026-01-07 21:16:48.021939
-##  5: 2026-01-07 21:16:48.021939
-##  6: 2026-01-07 21:16:48.021939
-##  7: 2026-01-07 21:16:48.021939
-##  8: 2026-01-07 21:16:48.021939
-##  9: 2026-01-07 21:16:48.021939
-## 10: 2026-01-07 21:16:48.021939
-## 11: 2026-01-07 21:16:48.021939
-## 12: 2026-01-07 21:16:48.021939
-## 13: 2026-01-07 21:16:48.021939
-## 14: 2026-01-07 21:16:48.021939</code></pre>
-<div class="sourceCode" id="cb54"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb54-1"><a href="#cb54-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>), <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># remove only cached objects made during runif call</span></span></code></pre></div>
+## 14: e23cab430872a0ea elapsedTimeFirstRun         0.0009038448 secs
+##                   createdDate
+##                        &lt;char&gt;
+##  1: 2026-05-15 22:47:19.00834
+##  2: 2026-05-15 22:47:19.00834
+##  3: 2026-05-15 22:47:19.00834
+##  4: 2026-05-15 22:47:19.00834
+##  5: 2026-05-15 22:47:19.00834
+##  6: 2026-05-15 22:47:19.00834
+##  7: 2026-05-15 22:47:19.00834
+##  8: 2026-05-15 22:47:19.00834
+##  9: 2026-05-15 22:47:19.00834
+## 10: 2026-05-15 22:47:19.00834
+## 11: 2026-05-15 22:47:19.00834
+## 12: 2026-05-15 22:47:19.00834
+## 13: 2026-05-15 22:47:19.00834
+## 14: 2026-05-15 22:47:19.00834</code></pre>
+<div class="sourceCode" id="cb53"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb53-1"><a href="#cb53-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>), <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># remove only cached objects made during runif call</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
-<div class="sourceCode" id="cb58"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb58-1"><a href="#cb58-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="co"># all</span></span></code></pre></div>
+<div class="sourceCode" id="cb57"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb57-1"><a href="#cb57-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="co"># all</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 482 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 482 bytes</code></pre>
 <pre><code>##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
-##  1: 4629054c73f1eaab            function                            Cache
-##  2: 4629054c73f1eaab            accessed        2026-01-07 21:16:47.87882
-##  3: 4629054c73f1eaab             inCloud                            FALSE
-##  4: 4629054c73f1eaab   elapsedTimeDigest                    0.010535 secs
-##  5: 4629054c73f1eaab           preDigest             FUN:265d86c3bd130de5
-##  6: 4629054c73f1eaab           preDigest cacheSaveFormat:cf2828ea967d53e7
-##  7: 4629054c73f1eaab           preDigest          dryRun:e9aac936a0e8f6ae
-##  8: 4629054c73f1eaab           preDigest            .FUN:ab4b977119e40b21
-##  9: 4629054c73f1eaab           preDigest  .cacheChaining:71681d621365dfd7
-## 10: 4629054c73f1eaab           preDigest     .cacheExtra:c85d88fc56f4e042
-## 11: 4629054c73f1eaab           preDigest   .functionName:c85d88fc56f4e042
-## 12: 4629054c73f1eaab           preDigest            conn:118387d5d48f757d
-## 13: 4629054c73f1eaab           preDigest             drv:9ce9a83896bf68a1
-## 14: 4629054c73f1eaab               class                             call
-## 15: 4629054c73f1eaab         object.size                             1320
-## 16: 4629054c73f1eaab            fromDisk                            FALSE
-## 17: 4629054c73f1eaab          resultHash                                 
-## 18: 4629054c73f1eaab elapsedTimeFirstRun                  0.02248693 secs
-## 19: 9850a44f9407dcc5            function                            Cache
-## 20: 9850a44f9407dcc5            accessed        2026-01-07 21:16:47.92198
-## 21: 9850a44f9407dcc5             inCloud                            FALSE
-## 22: 9850a44f9407dcc5   elapsedTimeDigest                 0.009003878 secs
-## 23: 9850a44f9407dcc5           preDigest             FUN:653e8c5812e55e6d
-## 24: 9850a44f9407dcc5           preDigest cacheSaveFormat:cf2828ea967d53e7
-## 25: 9850a44f9407dcc5           preDigest          dryRun:e9aac936a0e8f6ae
-## 26: 9850a44f9407dcc5           preDigest            .FUN:ab4b977119e40b21
-## 27: 9850a44f9407dcc5           preDigest  .cacheChaining:71681d621365dfd7
-## 28: 9850a44f9407dcc5           preDigest     .cacheExtra:c85d88fc56f4e042
-## 29: 9850a44f9407dcc5           preDigest   .functionName:c85d88fc56f4e042
-## 30: 9850a44f9407dcc5           preDigest            conn:118387d5d48f757d
-## 31: 9850a44f9407dcc5           preDigest             drv:9ce9a83896bf68a1
-## 32: 9850a44f9407dcc5               class                          numeric
-## 33: 9850a44f9407dcc5         object.size                              176
-## 34: 9850a44f9407dcc5            fromDisk                            FALSE
-## 35: 9850a44f9407dcc5          resultHash                                 
-## 36: 9850a44f9407dcc5 elapsedTimeFirstRun                  0.01658106 secs
+##  1: 45c631b2206cfc1c            function                            Cache
+##  2: 45c631b2206cfc1c            accessed        2026-05-15 22:47:18.95982
+##  3: 45c631b2206cfc1c             inCloud                            FALSE
+##  4: 45c631b2206cfc1c   elapsedTimeDigest                 0.002118111 secs
+##  5: 45c631b2206cfc1c           preDigest             FUN:16fcb175c353ba66
+##  6: 45c631b2206cfc1c           preDigest cacheSaveFormat:cf2828ea967d53e7
+##  7: 45c631b2206cfc1c           preDigest          dryRun:e9aac936a0e8f6ae
+##  8: 45c631b2206cfc1c           preDigest            .FUN:a844fd4a43c312e6
+##  9: 45c631b2206cfc1c           preDigest  .cacheChaining:71681d621365dfd7
+## 10: 45c631b2206cfc1c           preDigest     .cacheExtra:c85d88fc56f4e042
+## 11: 45c631b2206cfc1c           preDigest   .functionName:c85d88fc56f4e042
+## 12: 45c631b2206cfc1c           preDigest            conn:118387d5d48f757d
+## 13: 45c631b2206cfc1c           preDigest             drv:9ce9a83896bf68a1
+## 14: 45c631b2206cfc1c               class                          numeric
+## 15: 45c631b2206cfc1c         object.size                              176
+## 16: 45c631b2206cfc1c            fromDisk                            FALSE
+## 17: 45c631b2206cfc1c          resultHash                                 
+## 18: 45c631b2206cfc1c elapsedTimeFirstRun                 0.006330729 secs
+## 19: 603f3ba7e9e2c042            function                            Cache
+## 20: 603f3ba7e9e2c042            accessed        2026-05-15 22:47:18.94684
+## 21: 603f3ba7e9e2c042             inCloud                            FALSE
+## 22: 603f3ba7e9e2c042   elapsedTimeDigest                 0.002407312 secs
+## 23: 603f3ba7e9e2c042           preDigest             FUN:265d86c3bd130de5
+## 24: 603f3ba7e9e2c042           preDigest cacheSaveFormat:cf2828ea967d53e7
+## 25: 603f3ba7e9e2c042           preDigest          dryRun:e9aac936a0e8f6ae
+## 26: 603f3ba7e9e2c042           preDigest            .FUN:a844fd4a43c312e6
+## 27: 603f3ba7e9e2c042           preDigest  .cacheChaining:71681d621365dfd7
+## 28: 603f3ba7e9e2c042           preDigest     .cacheExtra:c85d88fc56f4e042
+## 29: 603f3ba7e9e2c042           preDigest   .functionName:c85d88fc56f4e042
+## 30: 603f3ba7e9e2c042           preDigest            conn:118387d5d48f757d
+## 31: 603f3ba7e9e2c042           preDigest             drv:9ce9a83896bf68a1
+## 32: 603f3ba7e9e2c042               class                             call
+## 33: 603f3ba7e9e2c042         object.size                             1320
+## 34: 603f3ba7e9e2c042            fromDisk                            FALSE
+## 35: 603f3ba7e9e2c042          resultHash                                 
+## 36: 603f3ba7e9e2c042 elapsedTimeFirstRun                  0.00774622 secs
 ## 37: aa549dd751b2f26d            function                            rnorm
-## 38: aa549dd751b2f26d            accessed        2026-01-07 21:16:47.82206
+## 38: aa549dd751b2f26d            accessed        2026-05-15 22:47:18.93473
 ## 39: aa549dd751b2f26d             inCloud                            FALSE
-## 40: aa549dd751b2f26d   elapsedTimeDigest                  0.00216794 secs
+## 40: aa549dd751b2f26d   elapsedTimeDigest                 0.001377821 secs
 ## 41: aa549dd751b2f26d           preDigest            .FUN:4f604aa46882b368
 ## 42: aa549dd751b2f26d           preDigest            mean:15620f138033a66c
 ## 43: aa549dd751b2f26d           preDigest               n:c5775c3b366fb719
@@ -706,14 +704,14 @@ cache use with tags</h4>
 ## 46: aa549dd751b2f26d         object.size                              176
 ## 47: aa549dd751b2f26d            fromDisk                            FALSE
 ## 48: aa549dd751b2f26d          resultHash                                 
-## 49: aa549dd751b2f26d elapsedTimeFirstRun                 0.001194954 secs
-## 50: aa549dd751b2f26d            accessed        2026-01-07 21:16:47.86413
-## 51: aa549dd751b2f26d            accessed        2026-01-07 21:16:47.95139
+## 49: aa549dd751b2f26d elapsedTimeFirstRun                 0.001137495 secs
+## 50: aa549dd751b2f26d            accessed        2026-05-15 22:47:18.94257
+## 51: aa549dd751b2f26d            accessed        2026-05-15 22:47:18.97231
 ## 52: adf21923cd1e50d0            function                            rnorm
 ## 53: adf21923cd1e50d0          objectName                                a
-## 54: adf21923cd1e50d0            accessed        2026-01-07 21:16:48.00612
+## 54: adf21923cd1e50d0            accessed        2026-05-15 22:47:19.00139
 ## 55: adf21923cd1e50d0             inCloud                            FALSE
-## 56: adf21923cd1e50d0   elapsedTimeDigest                 0.003185034 secs
+## 56: adf21923cd1e50d0   elapsedTimeDigest                 0.001259089 secs
 ## 57: adf21923cd1e50d0           preDigest            .FUN:4f604aa46882b368
 ## 58: adf21923cd1e50d0           preDigest            mean:c40c00762a0dac94
 ## 59: adf21923cd1e50d0           preDigest               n:7eef4eae85fd9229
@@ -722,11 +720,11 @@ cache use with tags</h4>
 ## 62: adf21923cd1e50d0         object.size                               80
 ## 63: adf21923cd1e50d0            fromDisk                            FALSE
 ## 64: adf21923cd1e50d0          resultHash                                 
-## 65: adf21923cd1e50d0 elapsedTimeFirstRun                 0.001909018 secs
+## 65: adf21923cd1e50d0 elapsedTimeFirstRun                0.0009067059 secs
 ## 66: d78b46a2a76d6d80            function                            rnorm
-## 67: d78b46a2a76d6d80            accessed        2026-01-07 21:16:47.95915
+## 67: d78b46a2a76d6d80            accessed        2026-05-15 22:47:18.97539
 ## 68: d78b46a2a76d6d80             inCloud                            FALSE
-## 69: d78b46a2a76d6d80   elapsedTimeDigest                 0.003733873 secs
+## 69: d78b46a2a76d6d80   elapsedTimeDigest                 0.001249552 secs
 ## 70: d78b46a2a76d6d80           preDigest            .FUN:4f604aa46882b368
 ## 71: d78b46a2a76d6d80           preDigest            mean:152602b8ff81e5bb
 ## 72: d78b46a2a76d6d80           preDigest               n:c5775c3b366fb719
@@ -735,123 +733,123 @@ cache use with tags</h4>
 ## 75: d78b46a2a76d6d80         object.size                              176
 ## 76: d78b46a2a76d6d80            fromDisk                            FALSE
 ## 77: d78b46a2a76d6d80          resultHash                                 
-## 78: d78b46a2a76d6d80 elapsedTimeFirstRun                 0.001034021 secs
+## 78: d78b46a2a76d6d80 elapsedTimeFirstRun                0.0008485317 secs
 ##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1:  2026-01-07 21:16:47.90378
-##  2:  2026-01-07 21:16:47.90378
-##  3:  2026-01-07 21:16:47.90378
-##  4:  2026-01-07 21:16:47.90378
-##  5:  2026-01-07 21:16:47.90378
-##  6:  2026-01-07 21:16:47.90378
-##  7:  2026-01-07 21:16:47.90378
-##  8:  2026-01-07 21:16:47.90378
-##  9:  2026-01-07 21:16:47.90378
-## 10:  2026-01-07 21:16:47.90378
-## 11:  2026-01-07 21:16:47.90378
-## 12:  2026-01-07 21:16:47.90378
-## 13:  2026-01-07 21:16:47.90378
-## 14:  2026-01-07 21:16:47.90378
-## 15:  2026-01-07 21:16:47.90378
-## 16:  2026-01-07 21:16:47.90378
-## 17:  2026-01-07 21:16:47.90378
-## 18:  2026-01-07 21:16:47.90378
-## 19: 2026-01-07 21:16:47.939616
-## 20: 2026-01-07 21:16:47.939616
-## 21: 2026-01-07 21:16:47.939616
-## 22: 2026-01-07 21:16:47.939616
-## 23: 2026-01-07 21:16:47.939616
-## 24: 2026-01-07 21:16:47.939616
-## 25: 2026-01-07 21:16:47.939616
-## 26: 2026-01-07 21:16:47.939616
-## 27: 2026-01-07 21:16:47.939616
-## 28: 2026-01-07 21:16:47.939616
-## 29: 2026-01-07 21:16:47.939616
-## 30: 2026-01-07 21:16:47.939616
-## 31: 2026-01-07 21:16:47.939616
-## 32: 2026-01-07 21:16:47.939616
-## 33: 2026-01-07 21:16:47.939616
-## 34: 2026-01-07 21:16:47.939616
-## 35: 2026-01-07 21:16:47.939616
-## 36: 2026-01-07 21:16:47.939616
-## 37: 2026-01-07 21:16:47.824489
-## 38: 2026-01-07 21:16:47.824489
-## 39: 2026-01-07 21:16:47.824489
-## 40: 2026-01-07 21:16:47.824489
-## 41: 2026-01-07 21:16:47.824489
-## 42: 2026-01-07 21:16:47.824489
-## 43: 2026-01-07 21:16:47.824489
-## 44: 2026-01-07 21:16:47.824489
-## 45: 2026-01-07 21:16:47.824489
-## 46: 2026-01-07 21:16:47.824489
-## 47: 2026-01-07 21:16:47.824489
-## 48: 2026-01-07 21:16:47.824489
-## 49: 2026-01-07 21:16:47.824489
-## 50: 2026-01-07 21:16:47.864237
-## 51: 2026-01-07 21:16:47.951486
-## 52: 2026-01-07 21:16:48.009007
-## 53: 2026-01-07 21:16:48.009007
-## 54: 2026-01-07 21:16:48.009007
-## 55: 2026-01-07 21:16:48.009007
-## 56: 2026-01-07 21:16:48.009007
-## 57: 2026-01-07 21:16:48.009007
-## 58: 2026-01-07 21:16:48.009007
-## 59: 2026-01-07 21:16:48.009007
-## 60: 2026-01-07 21:16:48.009007
-## 61: 2026-01-07 21:16:48.009007
-## 62: 2026-01-07 21:16:48.009007
-## 63: 2026-01-07 21:16:48.009007
-## 64: 2026-01-07 21:16:48.009007
-## 65: 2026-01-07 21:16:48.009007
-## 66: 2026-01-07 21:16:47.961134
-## 67: 2026-01-07 21:16:47.961134
-## 68: 2026-01-07 21:16:47.961134
-## 69: 2026-01-07 21:16:47.961134
-## 70: 2026-01-07 21:16:47.961134
-## 71: 2026-01-07 21:16:47.961134
-## 72: 2026-01-07 21:16:47.961134
-## 73: 2026-01-07 21:16:47.961134
-## 74: 2026-01-07 21:16:47.961134
-## 75: 2026-01-07 21:16:47.961134
-## 76: 2026-01-07 21:16:47.961134
-## 77: 2026-01-07 21:16:47.961134
-## 78: 2026-01-07 21:16:47.961134
+##  1: 2026-05-15 22:47:18.967147
+##  2: 2026-05-15 22:47:18.967147
+##  3: 2026-05-15 22:47:18.967147
+##  4: 2026-05-15 22:47:18.967147
+##  5: 2026-05-15 22:47:18.967147
+##  6: 2026-05-15 22:47:18.967147
+##  7: 2026-05-15 22:47:18.967147
+##  8: 2026-05-15 22:47:18.967147
+##  9: 2026-05-15 22:47:18.967147
+## 10: 2026-05-15 22:47:18.967147
+## 11: 2026-05-15 22:47:18.967147
+## 12: 2026-05-15 22:47:18.967147
+## 13: 2026-05-15 22:47:18.967147
+## 14: 2026-05-15 22:47:18.967147
+## 15: 2026-05-15 22:47:18.967147
+## 16: 2026-05-15 22:47:18.967147
+## 17: 2026-05-15 22:47:18.967147
+## 18: 2026-05-15 22:47:18.967147
+## 19: 2026-05-15 22:47:18.955561
+## 20: 2026-05-15 22:47:18.955561
+## 21: 2026-05-15 22:47:18.955561
+## 22: 2026-05-15 22:47:18.955561
+## 23: 2026-05-15 22:47:18.955561
+## 24: 2026-05-15 22:47:18.955561
+## 25: 2026-05-15 22:47:18.955561
+## 26: 2026-05-15 22:47:18.955561
+## 27: 2026-05-15 22:47:18.955561
+## 28: 2026-05-15 22:47:18.955561
+## 29: 2026-05-15 22:47:18.955561
+## 30: 2026-05-15 22:47:18.955561
+## 31: 2026-05-15 22:47:18.955561
+## 32: 2026-05-15 22:47:18.955561
+## 33: 2026-05-15 22:47:18.955561
+## 34: 2026-05-15 22:47:18.955561
+## 35: 2026-05-15 22:47:18.955561
+## 36: 2026-05-15 22:47:18.955561
+## 37: 2026-05-15 22:47:18.937041
+## 38: 2026-05-15 22:47:18.937041
+## 39: 2026-05-15 22:47:18.937041
+## 40: 2026-05-15 22:47:18.937041
+## 41: 2026-05-15 22:47:18.937041
+## 42: 2026-05-15 22:47:18.937041
+## 43: 2026-05-15 22:47:18.937041
+## 44: 2026-05-15 22:47:18.937041
+## 45: 2026-05-15 22:47:18.937041
+## 46: 2026-05-15 22:47:18.937041
+## 47: 2026-05-15 22:47:18.937041
+## 48: 2026-05-15 22:47:18.937041
+## 49: 2026-05-15 22:47:18.937041
+## 50: 2026-05-15 22:47:18.942659
+## 51: 2026-05-15 22:47:18.972394
+## 52: 2026-05-15 22:47:19.003118
+## 53: 2026-05-15 22:47:19.003118
+## 54: 2026-05-15 22:47:19.003118
+## 55: 2026-05-15 22:47:19.003118
+## 56: 2026-05-15 22:47:19.003118
+## 57: 2026-05-15 22:47:19.003118
+## 58: 2026-05-15 22:47:19.003118
+## 59: 2026-05-15 22:47:19.003118
+## 60: 2026-05-15 22:47:19.003118
+## 61: 2026-05-15 22:47:19.003118
+## 62: 2026-05-15 22:47:19.003118
+## 63: 2026-05-15 22:47:19.003118
+## 64: 2026-05-15 22:47:19.003118
+## 65: 2026-05-15 22:47:19.003118
+## 66: 2026-05-15 22:47:18.977146
+## 67: 2026-05-15 22:47:18.977146
+## 68: 2026-05-15 22:47:18.977146
+## 69: 2026-05-15 22:47:18.977146
+## 70: 2026-05-15 22:47:18.977146
+## 71: 2026-05-15 22:47:18.977146
+## 72: 2026-05-15 22:47:18.977146
+## 73: 2026-05-15 22:47:18.977146
+## 74: 2026-05-15 22:47:18.977146
+## 75: 2026-05-15 22:47:18.977146
+## 76: 2026-05-15 22:47:18.977146
+## 77: 2026-05-15 22:47:18.977146
+## 78: 2026-05-15 22:47:18.977146
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb63"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb63-1"><a href="#cb63-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb62"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb62-1"><a href="#cb62-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 </div>
 <div id="example-2-using-the-accessed-tag" class="section level4" number="1.3.1.2">
 <h4><span class="header-section-number">1.3.1.2</span> Example 2: using
 the “accessed” tag</h4>
-<div class="sourceCode" id="cb64"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb64-1"><a href="#cb64-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb63"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb63-1"><a href="#cb63-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: adf21923cd1e50d0.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb66"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb66-1"><a href="#cb66-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb65"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb65-1"><a href="#cb65-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: e23cab430872a0ea.rds; fn: runif</code></pre>
-<div class="sourceCode" id="cb68"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb68-1"><a href="#cb68-1" tabindex="-1"></a><span class="co"># access it again, from Cache</span></span>
-<span id="cb68-2"><a href="#cb68-2" tabindex="-1"></a><span class="fu">Sys.sleep</span>(<span class="dv">1</span>)</span>
-<span id="cb68-3"><a href="#cb68-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb67"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb67-1"><a href="#cb67-1" tabindex="-1"></a><span class="co"># access it again, from Cache</span></span>
+<span id="cb67-2"><a href="#cb67-2" tabindex="-1"></a><span class="fu">Sys.sleep</span>(<span class="dv">1</span>)</span>
+<span id="cb67-3"><a href="#cb67-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Object to retrieve (fn: rnorm, adf21923cd1e50d0.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous rnorm call</code></pre>
-<div class="sourceCode" id="cb71"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb71-1"><a href="#cb71-1" tabindex="-1"></a>wholeCache <span class="ot">&lt;-</span> <span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
+<div class="sourceCode" id="cb70"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb70-1"><a href="#cb70-1" tabindex="-1"></a>wholeCache <span class="ot">&lt;-</span> <span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
-<div class="sourceCode" id="cb75"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb75-1"><a href="#cb75-1" tabindex="-1"></a><span class="co"># keep only items accessed &quot;recently&quot; (i.e., only objectName:a)</span></span>
-<span id="cb75-2"><a href="#cb75-2" tabindex="-1"></a>onlyRecentlyAccessed <span class="ot">&lt;-</span> <span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">max</span>(wholeCache[tagKey <span class="sc">==</span> <span class="st">&quot;accessed&quot;</span>]<span class="sc">$</span>tagValue))</span></code></pre></div>
+<div class="sourceCode" id="cb74"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb74-1"><a href="#cb74-1" tabindex="-1"></a><span class="co"># keep only items accessed &quot;recently&quot; (i.e., only objectName:a)</span></span>
+<span id="cb74-2"><a href="#cb74-2" tabindex="-1"></a>onlyRecentlyAccessed <span class="ot">&lt;-</span> <span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">max</span>(wholeCache[tagKey <span class="sc">==</span> <span class="st">&quot;accessed&quot;</span>]<span class="sc">$</span>tagValue))</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
-<div class="sourceCode" id="cb79"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb79-1"><a href="#cb79-1" tabindex="-1"></a><span class="co"># inverse join with 2 data.tables ... using: a[!b]</span></span>
-<span id="cb79-2"><a href="#cb79-2" tabindex="-1"></a><span class="co"># i.e., return all of wholeCache that was not recently accessed</span></span>
-<span id="cb79-3"><a href="#cb79-3" tabindex="-1"></a><span class="co">#   Note: the two different ways to access -- old way with &quot;artifact&quot; will be deprecated</span></span>
-<span id="cb79-4"><a href="#cb79-4" tabindex="-1"></a>toRemove <span class="ot">&lt;-</span> <span class="fu">unique</span>(wholeCache[<span class="sc">!</span>onlyRecentlyAccessed, <span class="at">on =</span> <span class="st">&quot;cacheId&quot;</span>], <span class="at">by =</span> <span class="st">&quot;cacheId&quot;</span>)<span class="sc">$</span>cacheId</span>
-<span id="cb79-5"><a href="#cb79-5" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, toRemove, <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># remove ones not recently accessed</span></span></code></pre></div>
+<div class="sourceCode" id="cb78"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb78-1"><a href="#cb78-1" tabindex="-1"></a><span class="co"># inverse join with 2 data.tables ... using: a[!b]</span></span>
+<span id="cb78-2"><a href="#cb78-2" tabindex="-1"></a><span class="co"># i.e., return all of wholeCache that was not recently accessed</span></span>
+<span id="cb78-3"><a href="#cb78-3" tabindex="-1"></a><span class="co">#   Note: the two different ways to access -- old way with &quot;artifact&quot; will be deprecated</span></span>
+<span id="cb78-4"><a href="#cb78-4" tabindex="-1"></a>toRemove <span class="ot">&lt;-</span> <span class="fu">unique</span>(wholeCache[<span class="sc">!</span>onlyRecentlyAccessed, <span class="at">on =</span> <span class="st">&quot;cacheId&quot;</span>], <span class="at">by =</span> <span class="st">&quot;cacheId&quot;</span>)<span class="sc">$</span>cacheId</span>
+<span id="cb78-5"><a href="#cb78-5" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, toRemove, <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># remove ones not recently accessed</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
-<div class="sourceCode" id="cb83"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb83-1"><a href="#cb83-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="co"># still has more recently accessed</span></span></code></pre></div>
+<div class="sourceCode" id="cb82"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb82-1"><a href="#cb82-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="co"># still has more recently accessed</span></span></code></pre></div>
 <pre><code>## Empty data.table (0 rows and 4 cols): cacheId,tagKey,tagValue,createdDate</code></pre>
 </div>
 <div id="example-3-using-keepcache" class="section level4" number="1.3.1.3">
@@ -859,100 +857,100 @@ the “accessed” tag</h4>
 keepCache</h4>
 <p><code>keepCache</code> does the same as previous example, but more
 simply.</p>
-<div class="sourceCode" id="cb85"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb85-1"><a href="#cb85-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb84"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb84-1"><a href="#cb84-1" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: adf21923cd1e50d0.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb87"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb87-1"><a href="#cb87-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">runif</span>(<span class="dv">4</span>)) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb86"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb86-1"><a href="#cb86-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">Cache</span>(<span class="fu">runif</span>(<span class="dv">4</span>)) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
 <pre><code>## No cachePath supplied and getOption(&#39;reproducible.cachePath&#39;) is inside a temporary directory;
 ##   this will not persist across R sessions.</code></pre>
 <pre><code>## Saved! Cache file: e23cab430872a0ea.rds; fn: runif</code></pre>
-<pre><code>## Saved! Cache file: 6830acdefaf58da9.rds; fn: Cache</code></pre>
-<div class="sourceCode" id="cb91"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb91-1"><a href="#cb91-1" tabindex="-1"></a><span class="co"># keep only those cached items from the last 24 hours</span></span>
-<span id="cb91-2"><a href="#cb91-2" tabindex="-1"></a>oneDay <span class="ot">&lt;-</span> <span class="dv">60</span> <span class="sc">*</span> <span class="dv">60</span> <span class="sc">*</span> <span class="dv">24</span></span>
-<span id="cb91-3"><a href="#cb91-3" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">after =</span> <span class="fu">Sys.time</span>() <span class="sc">-</span> oneDay, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<pre><code>## Saved! Cache file: e5b9e9c9fe2613dc.rds; fn: Cache</code></pre>
+<div class="sourceCode" id="cb90"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb90-1"><a href="#cb90-1" tabindex="-1"></a><span class="co"># keep only those cached items from the last 24 hours</span></span>
+<span id="cb90-2"><a href="#cb90-2" tabindex="-1"></a>oneDay <span class="ot">&lt;-</span> <span class="dv">60</span> <span class="sc">*</span> <span class="dv">60</span> <span class="sc">*</span> <span class="dv">24</span></span>
+<span id="cb90-3"><a href="#cb90-3" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">after =</span> <span class="fu">Sys.time</span>() <span class="sc">-</span> oneDay, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 <pre><code>## Nothing to remove; keeping all</code></pre>
 <pre><code>##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
-##  1: 6830acdefaf58da9            function                            Cache
-##  2: 6830acdefaf58da9          objectName                                b
-##  3: 6830acdefaf58da9            accessed        2026-01-07 21:16:49.52534
-##  4: 6830acdefaf58da9             inCloud                            FALSE
-##  5: 6830acdefaf58da9   elapsedTimeDigest                 0.004920959 secs
-##  6: 6830acdefaf58da9           preDigest             FUN:97eff0b205c774d7
-##  7: 6830acdefaf58da9           preDigest cacheSaveFormat:cf2828ea967d53e7
-##  8: 6830acdefaf58da9           preDigest          dryRun:e9aac936a0e8f6ae
-##  9: 6830acdefaf58da9           preDigest            .FUN:ab4b977119e40b21
-## 10: 6830acdefaf58da9           preDigest  .cacheChaining:71681d621365dfd7
-## 11: 6830acdefaf58da9           preDigest     .cacheExtra:c85d88fc56f4e042
-## 12: 6830acdefaf58da9           preDigest   .functionName:c85d88fc56f4e042
-## 13: 6830acdefaf58da9           preDigest            conn:118387d5d48f757d
-## 14: 6830acdefaf58da9           preDigest             drv:9ce9a83896bf68a1
-## 15: 6830acdefaf58da9               class                          numeric
-## 16: 6830acdefaf58da9         object.size                             1008
-## 17: 6830acdefaf58da9            fromDisk                            FALSE
-## 18: 6830acdefaf58da9          resultHash                                 
-## 19: 6830acdefaf58da9 elapsedTimeFirstRun                  0.01528692 secs
-## 20: adf21923cd1e50d0            function                            rnorm
-## 21: adf21923cd1e50d0          objectName                                a
-## 22: adf21923cd1e50d0            accessed        2026-01-07 21:16:49.50805
-## 23: adf21923cd1e50d0             inCloud                            FALSE
-## 24: adf21923cd1e50d0   elapsedTimeDigest                 0.003265858 secs
-## 25: adf21923cd1e50d0           preDigest            .FUN:4f604aa46882b368
-## 26: adf21923cd1e50d0           preDigest            mean:c40c00762a0dac94
-## 27: adf21923cd1e50d0           preDigest               n:7eef4eae85fd9229
-## 28: adf21923cd1e50d0           preDigest              sd:853b1797f54b229c
-## 29: adf21923cd1e50d0               class                          numeric
-## 30: adf21923cd1e50d0         object.size                               80
-## 31: adf21923cd1e50d0            fromDisk                            FALSE
-## 32: adf21923cd1e50d0          resultHash                                 
-## 33: adf21923cd1e50d0 elapsedTimeFirstRun                 0.001113176 secs
+##  1: adf21923cd1e50d0            function                            rnorm
+##  2: adf21923cd1e50d0          objectName                                a
+##  3: adf21923cd1e50d0            accessed        2026-05-15 22:47:20.21677
+##  4: adf21923cd1e50d0             inCloud                            FALSE
+##  5: adf21923cd1e50d0   elapsedTimeDigest                 0.003528833 secs
+##  6: adf21923cd1e50d0           preDigest            .FUN:4f604aa46882b368
+##  7: adf21923cd1e50d0           preDigest            mean:c40c00762a0dac94
+##  8: adf21923cd1e50d0           preDigest               n:7eef4eae85fd9229
+##  9: adf21923cd1e50d0           preDigest              sd:853b1797f54b229c
+## 10: adf21923cd1e50d0               class                          numeric
+## 11: adf21923cd1e50d0         object.size                               80
+## 12: adf21923cd1e50d0            fromDisk                            FALSE
+## 13: adf21923cd1e50d0          resultHash                                 
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun                  0.00209856 secs
+## 15: e5b9e9c9fe2613dc            function                            Cache
+## 16: e5b9e9c9fe2613dc          objectName                                b
+## 17: e5b9e9c9fe2613dc            accessed        2026-05-15 22:47:20.22847
+## 18: e5b9e9c9fe2613dc             inCloud                            FALSE
+## 19: e5b9e9c9fe2613dc   elapsedTimeDigest                 0.003151417 secs
+## 20: e5b9e9c9fe2613dc           preDigest             FUN:38646c86c4ff7e88
+## 21: e5b9e9c9fe2613dc           preDigest cacheSaveFormat:cf2828ea967d53e7
+## 22: e5b9e9c9fe2613dc           preDigest          dryRun:e9aac936a0e8f6ae
+## 23: e5b9e9c9fe2613dc           preDigest            .FUN:a844fd4a43c312e6
+## 24: e5b9e9c9fe2613dc           preDigest  .cacheChaining:71681d621365dfd7
+## 25: e5b9e9c9fe2613dc           preDigest     .cacheExtra:c85d88fc56f4e042
+## 26: e5b9e9c9fe2613dc           preDigest   .functionName:c85d88fc56f4e042
+## 27: e5b9e9c9fe2613dc           preDigest            conn:118387d5d48f757d
+## 28: e5b9e9c9fe2613dc           preDigest             drv:9ce9a83896bf68a1
+## 29: e5b9e9c9fe2613dc               class                          numeric
+## 30: e5b9e9c9fe2613dc         object.size                             1008
+## 31: e5b9e9c9fe2613dc            fromDisk                            FALSE
+## 32: e5b9e9c9fe2613dc          resultHash                                 
+## 33: e5b9e9c9fe2613dc elapsedTimeFirstRun                 0.009959698 secs
 ##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:49.541876
-##  2: 2026-01-07 21:16:49.541876
-##  3: 2026-01-07 21:16:49.541876
-##  4: 2026-01-07 21:16:49.541876
-##  5: 2026-01-07 21:16:49.541876
-##  6: 2026-01-07 21:16:49.541876
-##  7: 2026-01-07 21:16:49.541876
-##  8: 2026-01-07 21:16:49.541876
-##  9: 2026-01-07 21:16:49.541876
-## 10: 2026-01-07 21:16:49.541876
-## 11: 2026-01-07 21:16:49.541876
-## 12: 2026-01-07 21:16:49.541876
-## 13: 2026-01-07 21:16:49.541876
-## 14: 2026-01-07 21:16:49.541876
-## 15: 2026-01-07 21:16:49.541876
-## 16: 2026-01-07 21:16:49.541876
-## 17: 2026-01-07 21:16:49.541876
-## 18: 2026-01-07 21:16:49.541876
-## 19: 2026-01-07 21:16:49.541876
-## 20: 2026-01-07 21:16:49.509952
-## 21: 2026-01-07 21:16:49.509952
-## 22: 2026-01-07 21:16:49.509952
-## 23: 2026-01-07 21:16:49.509952
-## 24: 2026-01-07 21:16:49.509952
-## 25: 2026-01-07 21:16:49.509952
-## 26: 2026-01-07 21:16:49.509952
-## 27: 2026-01-07 21:16:49.509952
-## 28: 2026-01-07 21:16:49.509952
-## 29: 2026-01-07 21:16:49.509952
-## 30: 2026-01-07 21:16:49.509952
-## 31: 2026-01-07 21:16:49.509952
-## 32: 2026-01-07 21:16:49.509952
-## 33: 2026-01-07 21:16:49.509952
+##  1: 2026-05-15 22:47:20.220585
+##  2: 2026-05-15 22:47:20.220585
+##  3: 2026-05-15 22:47:20.220585
+##  4: 2026-05-15 22:47:20.220585
+##  5: 2026-05-15 22:47:20.220585
+##  6: 2026-05-15 22:47:20.220585
+##  7: 2026-05-15 22:47:20.220585
+##  8: 2026-05-15 22:47:20.220585
+##  9: 2026-05-15 22:47:20.220585
+## 10: 2026-05-15 22:47:20.220585
+## 11: 2026-05-15 22:47:20.220585
+## 12: 2026-05-15 22:47:20.220585
+## 13: 2026-05-15 22:47:20.220585
+## 14: 2026-05-15 22:47:20.220585
+## 15: 2026-05-15 22:47:20.239699
+## 16: 2026-05-15 22:47:20.239699
+## 17: 2026-05-15 22:47:20.239699
+## 18: 2026-05-15 22:47:20.239699
+## 19: 2026-05-15 22:47:20.239699
+## 20: 2026-05-15 22:47:20.239699
+## 21: 2026-05-15 22:47:20.239699
+## 22: 2026-05-15 22:47:20.239699
+## 23: 2026-05-15 22:47:20.239699
+## 24: 2026-05-15 22:47:20.239699
+## 25: 2026-05-15 22:47:20.239699
+## 26: 2026-05-15 22:47:20.239699
+## 27: 2026-05-15 22:47:20.239699
+## 28: 2026-05-15 22:47:20.239699
+## 29: 2026-05-15 22:47:20.239699
+## 30: 2026-05-15 22:47:20.239699
+## 31: 2026-05-15 22:47:20.239699
+## 32: 2026-05-15 22:47:20.239699
+## 33: 2026-05-15 22:47:20.239699
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb94"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb94-1"><a href="#cb94-1" tabindex="-1"></a><span class="co"># Keep all Cache items created with an rnorm() call</span></span>
-<span id="cb94-2"><a href="#cb94-2" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb93"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb93-1"><a href="#cb93-1" tabindex="-1"></a><span class="co"># Keep all Cache items created with an rnorm() call</span></span>
+<span id="cb93-2"><a href="#cb93-2" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 <pre><code>##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         a
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:49.50805
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:20.21677
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003265858 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003528833 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -961,24 +959,24 @@ simply.</p>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001113176 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun           0.00209856 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:49.509952
-##  2: 2026-01-07 21:16:49.509952
-##  3: 2026-01-07 21:16:49.509952
-##  4: 2026-01-07 21:16:49.509952
-##  5: 2026-01-07 21:16:49.509952
-##  6: 2026-01-07 21:16:49.509952
-##  7: 2026-01-07 21:16:49.509952
-##  8: 2026-01-07 21:16:49.509952
-##  9: 2026-01-07 21:16:49.509952
-## 10: 2026-01-07 21:16:49.509952
-## 11: 2026-01-07 21:16:49.509952
-## 12: 2026-01-07 21:16:49.509952
-## 13: 2026-01-07 21:16:49.509952
-## 14: 2026-01-07 21:16:49.509952</code></pre>
-<div class="sourceCode" id="cb96"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb96-1"><a href="#cb96-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
+##  1: 2026-05-15 22:47:20.220585
+##  2: 2026-05-15 22:47:20.220585
+##  3: 2026-05-15 22:47:20.220585
+##  4: 2026-05-15 22:47:20.220585
+##  5: 2026-05-15 22:47:20.220585
+##  6: 2026-05-15 22:47:20.220585
+##  7: 2026-05-15 22:47:20.220585
+##  8: 2026-05-15 22:47:20.220585
+##  9: 2026-05-15 22:47:20.220585
+## 10: 2026-05-15 22:47:20.220585
+## 11: 2026-05-15 22:47:20.220585
+## 12: 2026-05-15 22:47:20.220585
+## 13: 2026-05-15 22:47:20.220585
+## 14: 2026-05-15 22:47:20.220585</code></pre>
+<div class="sourceCode" id="cb95"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb95-1"><a href="#cb95-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
@@ -986,9 +984,9 @@ simply.</p>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         a
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:49.50805
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:20.21677
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003265858 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003528833 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -997,46 +995,46 @@ simply.</p>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001113176 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun           0.00209856 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:49.509952
-##  2: 2026-01-07 21:16:49.509952
-##  3: 2026-01-07 21:16:49.509952
-##  4: 2026-01-07 21:16:49.509952
-##  5: 2026-01-07 21:16:49.509952
-##  6: 2026-01-07 21:16:49.509952
-##  7: 2026-01-07 21:16:49.509952
-##  8: 2026-01-07 21:16:49.509952
-##  9: 2026-01-07 21:16:49.509952
-## 10: 2026-01-07 21:16:49.509952
-## 11: 2026-01-07 21:16:49.509952
-## 12: 2026-01-07 21:16:49.509952
-## 13: 2026-01-07 21:16:49.509952
-## 14: 2026-01-07 21:16:49.509952</code></pre>
-<div class="sourceCode" id="cb101"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb101-1"><a href="#cb101-1" tabindex="-1"></a><span class="co"># Remove all Cache items that happened within a rnorm() call</span></span>
-<span id="cb101-2"><a href="#cb101-2" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+##  1: 2026-05-15 22:47:20.220585
+##  2: 2026-05-15 22:47:20.220585
+##  3: 2026-05-15 22:47:20.220585
+##  4: 2026-05-15 22:47:20.220585
+##  5: 2026-05-15 22:47:20.220585
+##  6: 2026-05-15 22:47:20.220585
+##  7: 2026-05-15 22:47:20.220585
+##  8: 2026-05-15 22:47:20.220585
+##  9: 2026-05-15 22:47:20.220585
+## 10: 2026-05-15 22:47:20.220585
+## 11: 2026-05-15 22:47:20.220585
+## 12: 2026-05-15 22:47:20.220585
+## 13: 2026-05-15 22:47:20.220585
+## 14: 2026-05-15 22:47:20.220585</code></pre>
+<div class="sourceCode" id="cb100"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb100-1"><a href="#cb100-1" tabindex="-1"></a><span class="co"># Remove all Cache items that happened within a rnorm() call</span></span>
+<span id="cb100-2"><a href="#cb100-2" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
-<div class="sourceCode" id="cb105"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb105-1"><a href="#cb105-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="do">## empty</span></span></code></pre></div>
+<div class="sourceCode" id="cb104"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb104-1"><a href="#cb104-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir) <span class="do">## empty</span></span></code></pre></div>
 <pre><code>## Empty data.table (0 rows and 4 cols): cacheId,tagKey,tagValue,createdDate</code></pre>
-<div class="sourceCode" id="cb107"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb107-1"><a href="#cb107-1" tabindex="-1"></a><span class="co"># Also, can set a time before caching happens and remove based on this</span></span>
-<span id="cb107-2"><a href="#cb107-2" tabindex="-1"></a><span class="co">#  --&gt; a useful, simple way to control Cache</span></span>
-<span id="cb107-3"><a href="#cb107-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb106"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb106-1"><a href="#cb106-1" tabindex="-1"></a><span class="co"># Also, can set a time before caching happens and remove based on this</span></span>
+<span id="cb106-2"><a href="#cb106-2" tabindex="-1"></a><span class="co">#  --&gt; a useful, simple way to control Cache</span></span>
+<span id="cb106-3"><a href="#cb106-3" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: adf21923cd1e50d0.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb109"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb109-1"><a href="#cb109-1" tabindex="-1"></a>startTime <span class="ot">&lt;-</span> <span class="fu">Sys.time</span>()</span>
-<span id="cb109-2"><a href="#cb109-2" tabindex="-1"></a><span class="fu">Sys.sleep</span>(<span class="dv">1</span>)</span>
-<span id="cb109-3"><a href="#cb109-3" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">5</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb108"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb108-1"><a href="#cb108-1" tabindex="-1"></a>startTime <span class="ot">&lt;-</span> <span class="fu">Sys.time</span>()</span>
+<span id="cb108-2"><a href="#cb108-2" tabindex="-1"></a><span class="fu">Sys.sleep</span>(<span class="dv">1</span>)</span>
+<span id="cb108-3"><a href="#cb108-3" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">5</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: 438a3028a4570cf9.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb111"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb111-1"><a href="#cb111-1" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">after =</span> startTime, <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># keep only those newer than startTime</span></span></code></pre></div>
+<div class="sourceCode" id="cb110"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb110-1"><a href="#cb110-1" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">after =</span> startTime, <span class="at">ask =</span> <span class="cn">FALSE</span>) <span class="co"># keep only those newer than startTime</span></span></code></pre></div>
 <pre><code>##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: 438a3028a4570cf9            function                     rnorm
 ##  2: 438a3028a4570cf9          objectName                         b
-##  3: 438a3028a4570cf9            accessed 2026-01-07 21:16:50.70756
+##  3: 438a3028a4570cf9            accessed 2026-05-15 22:47:21.32679
 ##  4: 438a3028a4570cf9             inCloud                     FALSE
-##  5: 438a3028a4570cf9   elapsedTimeDigest          0.003247023 secs
+##  5: 438a3028a4570cf9   elapsedTimeDigest          0.001997471 secs
 ##  6: 438a3028a4570cf9           preDigest     .FUN:4f604aa46882b368
 ##  7: 438a3028a4570cf9           preDigest     mean:c40c00762a0dac94
 ##  8: 438a3028a4570cf9           preDigest        n:a4f076b3db622faf
@@ -1045,35 +1043,35 @@ simply.</p>
 ## 11: 438a3028a4570cf9         object.size                        96
 ## 12: 438a3028a4570cf9            fromDisk                     FALSE
 ## 13: 438a3028a4570cf9          resultHash                          
-## 14: 438a3028a4570cf9 elapsedTimeFirstRun          0.002373934 secs
+## 14: 438a3028a4570cf9 elapsedTimeFirstRun          0.001380205 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:50.710372
-##  2: 2026-01-07 21:16:50.710372
-##  3: 2026-01-07 21:16:50.710372
-##  4: 2026-01-07 21:16:50.710372
-##  5: 2026-01-07 21:16:50.710372
-##  6: 2026-01-07 21:16:50.710372
-##  7: 2026-01-07 21:16:50.710372
-##  8: 2026-01-07 21:16:50.710372
-##  9: 2026-01-07 21:16:50.710372
-## 10: 2026-01-07 21:16:50.710372
-## 11: 2026-01-07 21:16:50.710372
-## 12: 2026-01-07 21:16:50.710372
-## 13: 2026-01-07 21:16:50.710372
-## 14: 2026-01-07 21:16:50.710372</code></pre>
-<div class="sourceCode" id="cb113"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb113-1"><a href="#cb113-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+##  1: 2026-05-15 22:47:21.329512
+##  2: 2026-05-15 22:47:21.329512
+##  3: 2026-05-15 22:47:21.329512
+##  4: 2026-05-15 22:47:21.329512
+##  5: 2026-05-15 22:47:21.329512
+##  6: 2026-05-15 22:47:21.329512
+##  7: 2026-05-15 22:47:21.329512
+##  8: 2026-05-15 22:47:21.329512
+##  9: 2026-05-15 22:47:21.329512
+## 10: 2026-05-15 22:47:21.329512
+## 11: 2026-05-15 22:47:21.329512
+## 12: 2026-05-15 22:47:21.329512
+## 13: 2026-05-15 22:47:21.329512
+## 14: 2026-05-15 22:47:21.329512</code></pre>
+<div class="sourceCode" id="cb112"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb112-1"><a href="#cb112-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 </div>
 <div id="example-4-searching-for-multiple-objects-in-the-cache" class="section level4" number="1.3.1.4">
 <h4><span class="header-section-number">1.3.1.4</span> Example 4:
 searching for multiple objects in the cache</h4>
-<div class="sourceCode" id="cb114"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb114-1"><a href="#cb114-1" tabindex="-1"></a><span class="co"># default userTags is &quot;and&quot; matching; for &quot;or&quot; matching use |</span></span>
-<span id="cb114-2"><a href="#cb114-2" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb113"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb113-1"><a href="#cb113-1" tabindex="-1"></a><span class="co"># default userTags is &quot;and&quot; matching; for &quot;or&quot; matching use |</span></span>
+<span id="cb113-2"><a href="#cb113-2" tabindex="-1"></a>ranNumsA <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:a&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: e23cab430872a0ea.rds; fn: runif</code></pre>
-<div class="sourceCode" id="cb116"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb116-1"><a href="#cb116-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb115"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb115-1"><a href="#cb115-1" tabindex="-1"></a>ranNumsB <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">4</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir, <span class="at">userTags =</span> <span class="st">&quot;objectName:b&quot;</span>)</span></code></pre></div>
 <pre><code>## Saved! Cache file: adf21923cd1e50d0.rds; fn: rnorm</code></pre>
-<div class="sourceCode" id="cb118"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb118-1"><a href="#cb118-1" tabindex="-1"></a><span class="co"># show all objects (runif and rnorm in this case)</span></span>
-<span id="cb118-2"><a href="#cb118-2" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
+<div class="sourceCode" id="cb117"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb117-1"><a href="#cb117-1" tabindex="-1"></a><span class="co"># show all objects (runif and rnorm in this case)</span></span>
+<span id="cb117-2"><a href="#cb117-2" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
@@ -1081,9 +1079,9 @@ searching for multiple objects in the cache</h4>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         b
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:50.85068
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:21.40027
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003268957 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.001793861 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -1092,12 +1090,12 @@ searching for multiple objects in the cache</h4>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001499891 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001219273 secs
 ## 15: e23cab430872a0ea            function                     runif
 ## 16: e23cab430872a0ea          objectName                         a
-## 17: e23cab430872a0ea            accessed 2026-01-07 21:16:50.83370
+## 17: e23cab430872a0ea            accessed 2026-05-15 22:47:21.39091
 ## 18: e23cab430872a0ea             inCloud                     FALSE
-## 19: e23cab430872a0ea   elapsedTimeDigest          0.002732992 secs
+## 19: e23cab430872a0ea   elapsedTimeDigest          0.003344536 secs
 ## 20: e23cab430872a0ea           preDigest     .FUN:881ec847b7161f3c
 ## 21: e23cab430872a0ea           preDigest      max:853b1797f54b229c
 ## 22: e23cab430872a0ea           preDigest      min:c40c00762a0dac94
@@ -1106,50 +1104,50 @@ searching for multiple objects in the cache</h4>
 ## 25: e23cab430872a0ea         object.size                        80
 ## 26: e23cab430872a0ea            fromDisk                     FALSE
 ## 27: e23cab430872a0ea          resultHash                          
-## 28: e23cab430872a0ea elapsedTimeFirstRun          0.001397133 secs
+## 28: e23cab430872a0ea elapsedTimeFirstRun           0.00195694 secs
 ##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:50.853539
-##  2: 2026-01-07 21:16:50.853539
-##  3: 2026-01-07 21:16:50.853539
-##  4: 2026-01-07 21:16:50.853539
-##  5: 2026-01-07 21:16:50.853539
-##  6: 2026-01-07 21:16:50.853539
-##  7: 2026-01-07 21:16:50.853539
-##  8: 2026-01-07 21:16:50.853539
-##  9: 2026-01-07 21:16:50.853539
-## 10: 2026-01-07 21:16:50.853539
-## 11: 2026-01-07 21:16:50.853539
-## 12: 2026-01-07 21:16:50.853539
-## 13: 2026-01-07 21:16:50.853539
-## 14: 2026-01-07 21:16:50.853539
-## 15: 2026-01-07 21:16:50.836402
-## 16: 2026-01-07 21:16:50.836402
-## 17: 2026-01-07 21:16:50.836402
-## 18: 2026-01-07 21:16:50.836402
-## 19: 2026-01-07 21:16:50.836402
-## 20: 2026-01-07 21:16:50.836402
-## 21: 2026-01-07 21:16:50.836402
-## 22: 2026-01-07 21:16:50.836402
-## 23: 2026-01-07 21:16:50.836402
-## 24: 2026-01-07 21:16:50.836402
-## 25: 2026-01-07 21:16:50.836402
-## 26: 2026-01-07 21:16:50.836402
-## 27: 2026-01-07 21:16:50.836402
-## 28: 2026-01-07 21:16:50.836402
+##  1: 2026-05-15 22:47:21.402668
+##  2: 2026-05-15 22:47:21.402668
+##  3: 2026-05-15 22:47:21.402668
+##  4: 2026-05-15 22:47:21.402668
+##  5: 2026-05-15 22:47:21.402668
+##  6: 2026-05-15 22:47:21.402668
+##  7: 2026-05-15 22:47:21.402668
+##  8: 2026-05-15 22:47:21.402668
+##  9: 2026-05-15 22:47:21.402668
+## 10: 2026-05-15 22:47:21.402668
+## 11: 2026-05-15 22:47:21.402668
+## 12: 2026-05-15 22:47:21.402668
+## 13: 2026-05-15 22:47:21.402668
+## 14: 2026-05-15 22:47:21.402668
+## 15: 2026-05-15 22:47:21.394489
+## 16: 2026-05-15 22:47:21.394489
+## 17: 2026-05-15 22:47:21.394489
+## 18: 2026-05-15 22:47:21.394489
+## 19: 2026-05-15 22:47:21.394489
+## 20: 2026-05-15 22:47:21.394489
+## 21: 2026-05-15 22:47:21.394489
+## 22: 2026-05-15 22:47:21.394489
+## 23: 2026-05-15 22:47:21.394489
+## 24: 2026-05-15 22:47:21.394489
+## 25: 2026-05-15 22:47:21.394489
+## 26: 2026-05-15 22:47:21.394489
+## 27: 2026-05-15 22:47:21.394489
+## 28: 2026-05-15 22:47:21.394489
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb123"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb123-1"><a href="#cb123-1" tabindex="-1"></a><span class="co"># show objects that are both runif and rnorm</span></span>
-<span id="cb123-2"><a href="#cb123-2" tabindex="-1"></a><span class="co"># (i.e., none in this case, because objecs are either or, not both)</span></span>
-<span id="cb123-3"><a href="#cb123-3" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>, <span class="st">&quot;rnorm&quot;</span>)) <span class="do">## empty</span></span></code></pre></div>
+<div class="sourceCode" id="cb122"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb122-1"><a href="#cb122-1" tabindex="-1"></a><span class="co"># show objects that are both runif and rnorm</span></span>
+<span id="cb122-2"><a href="#cb122-2" tabindex="-1"></a><span class="co"># (i.e., none in this case, because objecs are either or, not both)</span></span>
+<span id="cb122-3"><a href="#cb122-3" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="fu">c</span>(<span class="st">&quot;runif&quot;</span>, <span class="st">&quot;rnorm&quot;</span>)) <span class="do">## empty</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 0 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 0 bytes</code></pre>
 <pre><code>## Empty data.table (0 rows and 4 cols): cacheId,tagKey,tagValue,createdDate</code></pre>
-<div class="sourceCode" id="cb128"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb128-1"><a href="#cb128-1" tabindex="-1"></a><span class="co"># show objects that are either runif or rnorm (&quot;or&quot; search)</span></span>
-<span id="cb128-2"><a href="#cb128-2" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;runif|rnorm&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb127"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb127-1"><a href="#cb127-1" tabindex="-1"></a><span class="co"># show objects that are either runif or rnorm (&quot;or&quot; search)</span></span>
+<span id="cb127-2"><a href="#cb127-2" tabindex="-1"></a><span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;runif|rnorm&quot;</span>)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 40 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 40 bytes</code></pre>
@@ -1157,9 +1155,9 @@ searching for multiple objects in the cache</h4>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         b
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:50.85068
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:21.40027
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003268957 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.001793861 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -1168,12 +1166,12 @@ searching for multiple objects in the cache</h4>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001499891 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001219273 secs
 ## 15: e23cab430872a0ea            function                     runif
 ## 16: e23cab430872a0ea          objectName                         a
-## 17: e23cab430872a0ea            accessed 2026-01-07 21:16:50.83370
+## 17: e23cab430872a0ea            accessed 2026-05-15 22:47:21.39091
 ## 18: e23cab430872a0ea             inCloud                     FALSE
-## 19: e23cab430872a0ea   elapsedTimeDigest          0.002732992 secs
+## 19: e23cab430872a0ea   elapsedTimeDigest          0.003344536 secs
 ## 20: e23cab430872a0ea           preDigest     .FUN:881ec847b7161f3c
 ## 21: e23cab430872a0ea           preDigest      max:853b1797f54b229c
 ## 22: e23cab430872a0ea           preDigest      min:c40c00762a0dac94
@@ -1182,51 +1180,51 @@ searching for multiple objects in the cache</h4>
 ## 25: e23cab430872a0ea         object.size                        80
 ## 26: e23cab430872a0ea            fromDisk                     FALSE
 ## 27: e23cab430872a0ea          resultHash                          
-## 28: e23cab430872a0ea elapsedTimeFirstRun          0.001397133 secs
+## 28: e23cab430872a0ea elapsedTimeFirstRun           0.00195694 secs
 ##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:50.853539
-##  2: 2026-01-07 21:16:50.853539
-##  3: 2026-01-07 21:16:50.853539
-##  4: 2026-01-07 21:16:50.853539
-##  5: 2026-01-07 21:16:50.853539
-##  6: 2026-01-07 21:16:50.853539
-##  7: 2026-01-07 21:16:50.853539
-##  8: 2026-01-07 21:16:50.853539
-##  9: 2026-01-07 21:16:50.853539
-## 10: 2026-01-07 21:16:50.853539
-## 11: 2026-01-07 21:16:50.853539
-## 12: 2026-01-07 21:16:50.853539
-## 13: 2026-01-07 21:16:50.853539
-## 14: 2026-01-07 21:16:50.853539
-## 15: 2026-01-07 21:16:50.836402
-## 16: 2026-01-07 21:16:50.836402
-## 17: 2026-01-07 21:16:50.836402
-## 18: 2026-01-07 21:16:50.836402
-## 19: 2026-01-07 21:16:50.836402
-## 20: 2026-01-07 21:16:50.836402
-## 21: 2026-01-07 21:16:50.836402
-## 22: 2026-01-07 21:16:50.836402
-## 23: 2026-01-07 21:16:50.836402
-## 24: 2026-01-07 21:16:50.836402
-## 25: 2026-01-07 21:16:50.836402
-## 26: 2026-01-07 21:16:50.836402
-## 27: 2026-01-07 21:16:50.836402
-## 28: 2026-01-07 21:16:50.836402
+##  1: 2026-05-15 22:47:21.402668
+##  2: 2026-05-15 22:47:21.402668
+##  3: 2026-05-15 22:47:21.402668
+##  4: 2026-05-15 22:47:21.402668
+##  5: 2026-05-15 22:47:21.402668
+##  6: 2026-05-15 22:47:21.402668
+##  7: 2026-05-15 22:47:21.402668
+##  8: 2026-05-15 22:47:21.402668
+##  9: 2026-05-15 22:47:21.402668
+## 10: 2026-05-15 22:47:21.402668
+## 11: 2026-05-15 22:47:21.402668
+## 12: 2026-05-15 22:47:21.402668
+## 13: 2026-05-15 22:47:21.402668
+## 14: 2026-05-15 22:47:21.402668
+## 15: 2026-05-15 22:47:21.394489
+## 16: 2026-05-15 22:47:21.394489
+## 17: 2026-05-15 22:47:21.394489
+## 18: 2026-05-15 22:47:21.394489
+## 19: 2026-05-15 22:47:21.394489
+## 20: 2026-05-15 22:47:21.394489
+## 21: 2026-05-15 22:47:21.394489
+## 22: 2026-05-15 22:47:21.394489
+## 23: 2026-05-15 22:47:21.394489
+## 24: 2026-05-15 22:47:21.394489
+## 25: 2026-05-15 22:47:21.394489
+## 26: 2026-05-15 22:47:21.394489
+## 27: 2026-05-15 22:47:21.394489
+## 28: 2026-05-15 22:47:21.394489
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb133"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb133-1"><a href="#cb133-1" tabindex="-1"></a><span class="co"># keep only objects that are either runif or rnorm (&quot;or&quot; search)</span></span>
-<span id="cb133-2"><a href="#cb133-2" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;runif|rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb132"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb132-1"><a href="#cb132-1" tabindex="-1"></a><span class="co"># keep only objects that are either runif or rnorm (&quot;or&quot; search)</span></span>
+<span id="cb132-2"><a href="#cb132-2" tabindex="-1"></a><span class="fu">keepCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;runif|rnorm&quot;</span>, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 <pre><code>## Nothing to remove; keeping all</code></pre>
 <pre><code>##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: adf21923cd1e50d0            function                     rnorm
 ##  2: adf21923cd1e50d0          objectName                         b
-##  3: adf21923cd1e50d0            accessed 2026-01-07 21:16:50.85068
+##  3: adf21923cd1e50d0            accessed 2026-05-15 22:47:21.40027
 ##  4: adf21923cd1e50d0             inCloud                     FALSE
-##  5: adf21923cd1e50d0   elapsedTimeDigest          0.003268957 secs
+##  5: adf21923cd1e50d0   elapsedTimeDigest          0.001793861 secs
 ##  6: adf21923cd1e50d0           preDigest     .FUN:4f604aa46882b368
 ##  7: adf21923cd1e50d0           preDigest     mean:c40c00762a0dac94
 ##  8: adf21923cd1e50d0           preDigest        n:7eef4eae85fd9229
@@ -1235,12 +1233,12 @@ searching for multiple objects in the cache</h4>
 ## 11: adf21923cd1e50d0         object.size                        80
 ## 12: adf21923cd1e50d0            fromDisk                     FALSE
 ## 13: adf21923cd1e50d0          resultHash                          
-## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001499891 secs
+## 14: adf21923cd1e50d0 elapsedTimeFirstRun          0.001219273 secs
 ## 15: e23cab430872a0ea            function                     runif
 ## 16: e23cab430872a0ea          objectName                         a
-## 17: e23cab430872a0ea            accessed 2026-01-07 21:16:50.83370
+## 17: e23cab430872a0ea            accessed 2026-05-15 22:47:21.39091
 ## 18: e23cab430872a0ea             inCloud                     FALSE
-## 19: e23cab430872a0ea   elapsedTimeDigest          0.002732992 secs
+## 19: e23cab430872a0ea   elapsedTimeDigest          0.003344536 secs
 ## 20: e23cab430872a0ea           preDigest     .FUN:881ec847b7161f3c
 ## 21: e23cab430872a0ea           preDigest      max:853b1797f54b229c
 ## 22: e23cab430872a0ea           preDigest      min:c40c00762a0dac94
@@ -1249,74 +1247,81 @@ searching for multiple objects in the cache</h4>
 ## 25: e23cab430872a0ea         object.size                        80
 ## 26: e23cab430872a0ea            fromDisk                     FALSE
 ## 27: e23cab430872a0ea          resultHash                          
-## 28: e23cab430872a0ea elapsedTimeFirstRun          0.001397133 secs
+## 28: e23cab430872a0ea elapsedTimeFirstRun           0.00195694 secs
 ##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:50.853539
-##  2: 2026-01-07 21:16:50.853539
-##  3: 2026-01-07 21:16:50.853539
-##  4: 2026-01-07 21:16:50.853539
-##  5: 2026-01-07 21:16:50.853539
-##  6: 2026-01-07 21:16:50.853539
-##  7: 2026-01-07 21:16:50.853539
-##  8: 2026-01-07 21:16:50.853539
-##  9: 2026-01-07 21:16:50.853539
-## 10: 2026-01-07 21:16:50.853539
-## 11: 2026-01-07 21:16:50.853539
-## 12: 2026-01-07 21:16:50.853539
-## 13: 2026-01-07 21:16:50.853539
-## 14: 2026-01-07 21:16:50.853539
-## 15: 2026-01-07 21:16:50.836402
-## 16: 2026-01-07 21:16:50.836402
-## 17: 2026-01-07 21:16:50.836402
-## 18: 2026-01-07 21:16:50.836402
-## 19: 2026-01-07 21:16:50.836402
-## 20: 2026-01-07 21:16:50.836402
-## 21: 2026-01-07 21:16:50.836402
-## 22: 2026-01-07 21:16:50.836402
-## 23: 2026-01-07 21:16:50.836402
-## 24: 2026-01-07 21:16:50.836402
-## 25: 2026-01-07 21:16:50.836402
-## 26: 2026-01-07 21:16:50.836402
-## 27: 2026-01-07 21:16:50.836402
-## 28: 2026-01-07 21:16:50.836402
+##  1: 2026-05-15 22:47:21.402668
+##  2: 2026-05-15 22:47:21.402668
+##  3: 2026-05-15 22:47:21.402668
+##  4: 2026-05-15 22:47:21.402668
+##  5: 2026-05-15 22:47:21.402668
+##  6: 2026-05-15 22:47:21.402668
+##  7: 2026-05-15 22:47:21.402668
+##  8: 2026-05-15 22:47:21.402668
+##  9: 2026-05-15 22:47:21.402668
+## 10: 2026-05-15 22:47:21.402668
+## 11: 2026-05-15 22:47:21.402668
+## 12: 2026-05-15 22:47:21.402668
+## 13: 2026-05-15 22:47:21.402668
+## 14: 2026-05-15 22:47:21.402668
+## 15: 2026-05-15 22:47:21.394489
+## 16: 2026-05-15 22:47:21.394489
+## 17: 2026-05-15 22:47:21.394489
+## 18: 2026-05-15 22:47:21.394489
+## 19: 2026-05-15 22:47:21.394489
+## 20: 2026-05-15 22:47:21.394489
+## 21: 2026-05-15 22:47:21.394489
+## 22: 2026-05-15 22:47:21.394489
+## 23: 2026-05-15 22:47:21.394489
+## 24: 2026-05-15 22:47:21.394489
+## 25: 2026-05-15 22:47:21.394489
+## 26: 2026-05-15 22:47:21.394489
+## 27: 2026-05-15 22:47:21.394489
+## 28: 2026-05-15 22:47:21.394489
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
-<div class="sourceCode" id="cb136"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb136-1"><a href="#cb136-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb135"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb135-1"><a href="#cb135-1" tabindex="-1"></a><span class="fu">clearCache</span>(tmpDir, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span></code></pre></div>
 </div>
 <div id="example-5-using-caching-to-speed-up-rerunning-expensive-computations" class="section level4" number="1.3.1.5">
 <h4><span class="header-section-number">1.3.1.5</span> Example 5: using
 caching to speed up rerunning expensive computations</h4>
-<div class="sourceCode" id="cb137"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb137-1"><a href="#cb137-1" tabindex="-1"></a>ras <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">rast</span>(terra<span class="sc">::</span><span class="fu">ext</span>(<span class="dv">0</span>, <span class="dv">5</span>, <span class="dv">0</span>, <span class="dv">5</span>),</span>
-<span id="cb137-2"><a href="#cb137-2" tabindex="-1"></a>  <span class="at">res =</span> <span class="dv">1</span>,</span>
-<span id="cb137-3"><a href="#cb137-3" tabindex="-1"></a>  <span class="at">vals =</span> <span class="fu">sample</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, <span class="at">replace =</span> <span class="cn">TRUE</span>, <span class="at">size =</span> <span class="dv">25</span>),</span>
-<span id="cb137-4"><a href="#cb137-4" tabindex="-1"></a>  <span class="at">crs =</span> <span class="st">&quot;+proj=lcc +lat_1=48 +lat_2=33 +lon_0=-100 +ellps=WGS84&quot;</span></span>
-<span id="cb137-5"><a href="#cb137-5" tabindex="-1"></a>)</span>
-<span id="cb137-6"><a href="#cb137-6" tabindex="-1"></a></span>
-<span id="cb137-7"><a href="#cb137-7" tabindex="-1"></a>rasCRS <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">crs</span>(ras)</span>
-<span id="cb137-8"><a href="#cb137-8" tabindex="-1"></a><span class="co"># A slow operation, like GIS operation</span></span>
-<span id="cb137-9"><a href="#cb137-9" tabindex="-1"></a>notCached <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
-<span id="cb137-10"><a href="#cb137-10" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
-<span id="cb137-11"><a href="#cb137-11" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasCRS, <span class="at">res =</span> <span class="dv">5</span>)</span>
-<span id="cb137-12"><a href="#cb137-12" tabindex="-1"></a>)</span>
-<span id="cb137-13"><a href="#cb137-13" tabindex="-1"></a></span>
-<span id="cb137-14"><a href="#cb137-14" tabindex="-1"></a>cached <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
-<span id="cb137-15"><a href="#cb137-15" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
-<span id="cb137-16"><a href="#cb137-16" tabindex="-1"></a>  <span class="co"># using quote works also</span></span>
-<span id="cb137-17"><a href="#cb137-17" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasCRS, <span class="at">res =</span> <span class="dv">5</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span>
-<span id="cb137-18"><a href="#cb137-18" tabindex="-1"></a>)</span></code></pre></div>
-<pre><code>## Saved! Cache file: ac92e464c27589f5.rds; fn: project</code></pre>
-<div class="sourceCode" id="cb139"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb139-1"><a href="#cb139-1" tabindex="-1"></a><span class="co"># second time is much faster</span></span>
-<span id="cb139-2"><a href="#cb139-2" tabindex="-1"></a>reRun <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
-<span id="cb139-3"><a href="#cb139-3" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
-<span id="cb139-4"><a href="#cb139-4" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasCRS, <span class="at">res =</span> <span class="dv">5</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span>
-<span id="cb139-5"><a href="#cb139-5" tabindex="-1"></a>)</span></code></pre></div>
-<pre><code>## Object to retrieve (fn: project, ac92e464c27589f5.rds) ...</code></pre>
+<div class="sourceCode" id="cb136"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb136-1"><a href="#cb136-1" tabindex="-1"></a>ras <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">rast</span>(terra<span class="sc">::</span><span class="fu">ext</span>(<span class="dv">0</span>, <span class="dv">5</span>, <span class="dv">0</span>, <span class="dv">5</span>),</span>
+<span id="cb136-2"><a href="#cb136-2" tabindex="-1"></a>  <span class="at">res =</span> <span class="dv">1</span>,</span>
+<span id="cb136-3"><a href="#cb136-3" tabindex="-1"></a>  <span class="at">vals =</span> <span class="fu">sample</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>, <span class="at">replace =</span> <span class="cn">TRUE</span>, <span class="at">size =</span> <span class="dv">25</span>),</span>
+<span id="cb136-4"><a href="#cb136-4" tabindex="-1"></a>  <span class="at">crs =</span> <span class="st">&quot;+proj=lcc +lat_1=48 +lat_2=33 +lon_0=-100 +ellps=WGS84&quot;</span></span>
+<span id="cb136-5"><a href="#cb136-5" tabindex="-1"></a>)</span>
+<span id="cb136-6"><a href="#cb136-6" tabindex="-1"></a></span>
+<span id="cb136-7"><a href="#cb136-7" tabindex="-1"></a>rasCRS <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">crs</span>(ras)</span>
+<span id="cb136-8"><a href="#cb136-8" tabindex="-1"></a><span class="co"># Build an explicit target raster (same CRS, coarser resolution).</span></span>
+<span id="cb136-9"><a href="#cb136-9" tabindex="-1"></a><span class="co"># Avoids the `terra::project(x, char_crs, res = N)` shorthand which</span></span>
+<span id="cb136-10"><a href="#cb136-10" tabindex="-1"></a><span class="co"># recurses internally and forwards an unrecognized `wopt` set on</span></span>
+<span id="cb136-11"><a href="#cb136-11" tabindex="-1"></a><span class="co"># recent terra versions, producing</span></span>
+<span id="cb136-12"><a href="#cb136-12" tabindex="-1"></a><span class="co"># `[write] unknown option(s): xscale,yscale`.</span></span>
+<span id="cb136-13"><a href="#cb136-13" tabindex="-1"></a>rasTarget <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">rast</span>(terra<span class="sc">::</span><span class="fu">ext</span>(ras), <span class="at">crs =</span> rasCRS, <span class="at">resolution =</span> <span class="dv">5</span>)</span>
+<span id="cb136-14"><a href="#cb136-14" tabindex="-1"></a></span>
+<span id="cb136-15"><a href="#cb136-15" tabindex="-1"></a><span class="co"># A slow operation, like GIS operation</span></span>
+<span id="cb136-16"><a href="#cb136-16" tabindex="-1"></a>notCached <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
+<span id="cb136-17"><a href="#cb136-17" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
+<span id="cb136-18"><a href="#cb136-18" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasTarget)</span>
+<span id="cb136-19"><a href="#cb136-19" tabindex="-1"></a>)</span>
+<span id="cb136-20"><a href="#cb136-20" tabindex="-1"></a></span>
+<span id="cb136-21"><a href="#cb136-21" tabindex="-1"></a>cached <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
+<span id="cb136-22"><a href="#cb136-22" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
+<span id="cb136-23"><a href="#cb136-23" tabindex="-1"></a>  <span class="co"># using quote works also</span></span>
+<span id="cb136-24"><a href="#cb136-24" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasTarget) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span>
+<span id="cb136-25"><a href="#cb136-25" tabindex="-1"></a>)</span></code></pre></div>
+<pre><code>## Saved! Cache file: aabe3de853553f5c.rds; fn: project</code></pre>
+<div class="sourceCode" id="cb138"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb138-1"><a href="#cb138-1" tabindex="-1"></a><span class="co"># second time is much faster</span></span>
+<span id="cb138-2"><a href="#cb138-2" tabindex="-1"></a>reRun <span class="ot">&lt;-</span> <span class="fu">suppressWarnings</span>(</span>
+<span id="cb138-3"><a href="#cb138-3" tabindex="-1"></a>  <span class="co"># project raster generates warnings when run non-interactively</span></span>
+<span id="cb138-4"><a href="#cb138-4" tabindex="-1"></a>  terra<span class="sc">::</span><span class="fu">project</span>(ras, rasTarget) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpDir)</span>
+<span id="cb138-5"><a href="#cb138-5" tabindex="-1"></a>)</span></code></pre></div>
+<pre><code>## Object to retrieve (fn: project, aabe3de853553f5c.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous project call</code></pre>
-<div class="sourceCode" id="cb142"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb142-1"><a href="#cb142-1" tabindex="-1"></a><span class="co"># recovered cached version is same as non-cached version</span></span>
-<span id="cb142-2"><a href="#cb142-2" tabindex="-1"></a><span class="fu">all.equal</span>(notCached, reRun, <span class="at">check.attributes =</span> <span class="cn">FALSE</span>) <span class="do">## TRUE</span></span></code></pre></div>
+<div class="sourceCode" id="cb141"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb141-1"><a href="#cb141-1" tabindex="-1"></a><span class="co"># recovered cached version is same as non-cached version</span></span>
+<span id="cb141-2"><a href="#cb141-2" tabindex="-1"></a><span class="fu">all.equal</span>(notCached, reRun, <span class="at">check.attributes =</span> <span class="cn">FALSE</span>) <span class="do">## TRUE</span></span></code></pre></div>
 <pre><code>## [1] &quot;Attributes: &lt; Names: 2 string mismatches &gt;&quot;                                                    
 ## [2] &quot;Attributes: &lt; Length mismatch: comparison on first 2 components &gt;&quot;                             
 ## [3] &quot;Attributes: &lt; Component 1: Modes: character, list &gt;&quot;                                           
@@ -1338,29 +1343,29 @@ should be possible to get to any line of code starting from the very
 initial steps, running through everything up to that point, in less than
 a few seconds. If the workflow can be kept very fast like this, then
 there is a guarantee that it will work at any point.</p>
-<div class="sourceCode" id="cb144"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb144-1"><a href="#cb144-1" tabindex="-1"></a><span class="do">##########################</span></span>
-<span id="cb144-2"><a href="#cb144-2" tabindex="-1"></a><span class="do">## Nested Caching</span></span>
-<span id="cb144-3"><a href="#cb144-3" tabindex="-1"></a><span class="co"># Make 2 functions</span></span>
-<span id="cb144-4"><a href="#cb144-4" tabindex="-1"></a>inner <span class="ot">&lt;-</span> <span class="cf">function</span>(mean) {</span>
-<span id="cb144-5"><a href="#cb144-5" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="dv">1</span></span>
-<span id="cb144-6"><a href="#cb144-6" tabindex="-1"></a>  <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">3</span>, <span class="at">mean =</span> mean)</span>
-<span id="cb144-7"><a href="#cb144-7" tabindex="-1"></a>}</span>
-<span id="cb144-8"><a href="#cb144-8" tabindex="-1"></a>outer <span class="ot">&lt;-</span> <span class="cf">function</span>(n) {</span>
-<span id="cb144-9"><a href="#cb144-9" tabindex="-1"></a>  <span class="fu">inner</span>(<span class="fl">0.1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir2)</span>
-<span id="cb144-10"><a href="#cb144-10" tabindex="-1"></a>}</span>
-<span id="cb144-11"><a href="#cb144-11" tabindex="-1"></a></span>
-<span id="cb144-12"><a href="#cb144-12" tabindex="-1"></a><span class="co"># make 2 different cache paths</span></span>
-<span id="cb144-13"><a href="#cb144-13" tabindex="-1"></a>tmpdir1 <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempfile</span>(), <span class="st">&quot;first&quot;</span>)</span>
-<span id="cb144-14"><a href="#cb144-14" tabindex="-1"></a>tmpdir2 <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempfile</span>(), <span class="st">&quot;second&quot;</span>)</span>
-<span id="cb144-15"><a href="#cb144-15" tabindex="-1"></a></span>
-<span id="cb144-16"><a href="#cb144-16" tabindex="-1"></a><span class="co"># Run the Cache ... notOlderThan propagates to all 3 Cache calls,</span></span>
-<span id="cb144-17"><a href="#cb144-17" tabindex="-1"></a><span class="co">#   but cachePath is tmpdir1 in top level Cache and all nested</span></span>
-<span id="cb144-18"><a href="#cb144-18" tabindex="-1"></a><span class="co">#   Cache calls, unless individually overridden ... here inner</span></span>
-<span id="cb144-19"><a href="#cb144-19" tabindex="-1"></a><span class="co">#   uses tmpdir2 repository</span></span>
-<span id="cb144-20"><a href="#cb144-20" tabindex="-1"></a><span class="fu">outer</span>(<span class="at">n =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1)</span></code></pre></div>
+<div class="sourceCode" id="cb143"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb143-1"><a href="#cb143-1" tabindex="-1"></a><span class="do">##########################</span></span>
+<span id="cb143-2"><a href="#cb143-2" tabindex="-1"></a><span class="do">## Nested Caching</span></span>
+<span id="cb143-3"><a href="#cb143-3" tabindex="-1"></a><span class="co"># Make 2 functions</span></span>
+<span id="cb143-4"><a href="#cb143-4" tabindex="-1"></a>inner <span class="ot">&lt;-</span> <span class="cf">function</span>(mean) {</span>
+<span id="cb143-5"><a href="#cb143-5" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="dv">1</span></span>
+<span id="cb143-6"><a href="#cb143-6" tabindex="-1"></a>  <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">3</span>, <span class="at">mean =</span> mean)</span>
+<span id="cb143-7"><a href="#cb143-7" tabindex="-1"></a>}</span>
+<span id="cb143-8"><a href="#cb143-8" tabindex="-1"></a>outer <span class="ot">&lt;-</span> <span class="cf">function</span>(n) {</span>
+<span id="cb143-9"><a href="#cb143-9" tabindex="-1"></a>  <span class="fu">inner</span>(<span class="fl">0.1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir2)</span>
+<span id="cb143-10"><a href="#cb143-10" tabindex="-1"></a>}</span>
+<span id="cb143-11"><a href="#cb143-11" tabindex="-1"></a></span>
+<span id="cb143-12"><a href="#cb143-12" tabindex="-1"></a><span class="co"># make 2 different cache paths</span></span>
+<span id="cb143-13"><a href="#cb143-13" tabindex="-1"></a>tmpdir1 <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempfile</span>(), <span class="st">&quot;first&quot;</span>)</span>
+<span id="cb143-14"><a href="#cb143-14" tabindex="-1"></a>tmpdir2 <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">tempfile</span>(), <span class="st">&quot;second&quot;</span>)</span>
+<span id="cb143-15"><a href="#cb143-15" tabindex="-1"></a></span>
+<span id="cb143-16"><a href="#cb143-16" tabindex="-1"></a><span class="co"># Run the Cache ... notOlderThan propagates to all 3 Cache calls,</span></span>
+<span id="cb143-17"><a href="#cb143-17" tabindex="-1"></a><span class="co">#   but cachePath is tmpdir1 in top level Cache and all nested</span></span>
+<span id="cb143-18"><a href="#cb143-18" tabindex="-1"></a><span class="co">#   Cache calls, unless individually overridden ... here inner</span></span>
+<span id="cb143-19"><a href="#cb143-19" tabindex="-1"></a><span class="co">#   uses tmpdir2 repository</span></span>
+<span id="cb143-20"><a href="#cb143-20" tabindex="-1"></a><span class="fu">outer</span>(<span class="at">n =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1)</span></code></pre></div>
 <pre><code>## Saved! Cache file: a352d42cb0291199.rds; fn: inner</code></pre>
 <pre><code>## Saved! Cache file: 61564dd5e84ab6d5.rds; fn: outer</code></pre>
-<pre><code>## [1] -0.4524105 -0.8258873 -0.5288960
+<pre><code>## [1]  0.2801313 -1.9307119  0.6693429
 ## attr(,&quot;.Cache&quot;)
 ## attr(,&quot;.Cache&quot;)$newCache
 ## [1] TRUE
@@ -1369,37 +1374,37 @@ there is a guarantee that it will work at any point.</p>
 ## [1] &quot;cacheId:61564dd5e84ab6d5&quot;
 ## attr(,&quot;callInCache&quot;)
 ## [1] &quot;&quot;</code></pre>
-<div class="sourceCode" id="cb148"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb148-1"><a href="#cb148-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir1) <span class="co"># 2 function calls</span></span></code></pre></div>
+<div class="sourceCode" id="cb147"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb147-1"><a href="#cb147-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir1) <span class="co"># 2 function calls</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 252 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 252 bytes</code></pre>
 <pre><code>##              cacheId              tagKey                  tagValue
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: 61564dd5e84ab6d5            function                     outer
-##  2: 61564dd5e84ab6d5            accessed 2026-01-07 21:16:51.17550
+##  2: 61564dd5e84ab6d5            accessed 2026-05-15 22:47:21.68423
 ##  3: 61564dd5e84ab6d5             inCloud                     FALSE
-##  4: 61564dd5e84ab6d5   elapsedTimeDigest           0.00630784 secs
+##  4: 61564dd5e84ab6d5   elapsedTimeDigest          0.003709078 secs
 ##  5: 61564dd5e84ab6d5           preDigest     .FUN:fd3ff16451bebbef
 ##  6: 61564dd5e84ab6d5           preDigest        n:82dc709f2b91918a
 ##  7: 61564dd5e84ab6d5               class                   numeric
 ##  8: 61564dd5e84ab6d5         object.size                      1008
 ##  9: 61564dd5e84ab6d5            fromDisk                     FALSE
 ## 10: 61564dd5e84ab6d5          resultHash                          
-## 11: 61564dd5e84ab6d5 elapsedTimeFirstRun           0.01651311 secs
+## 11: 61564dd5e84ab6d5 elapsedTimeFirstRun           0.02812433 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:51.193193
-##  2: 2026-01-07 21:16:51.193193
-##  3: 2026-01-07 21:16:51.193193
-##  4: 2026-01-07 21:16:51.193193
-##  5: 2026-01-07 21:16:51.193193
-##  6: 2026-01-07 21:16:51.193193
-##  7: 2026-01-07 21:16:51.193193
-##  8: 2026-01-07 21:16:51.193193
-##  9: 2026-01-07 21:16:51.193193
-## 10: 2026-01-07 21:16:51.193193
-## 11: 2026-01-07 21:16:51.193193</code></pre>
-<div class="sourceCode" id="cb153"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb153-1"><a href="#cb153-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir2) <span class="co"># 1 function call</span></span></code></pre></div>
+##  1: 2026-05-15 22:47:21.713526
+##  2: 2026-05-15 22:47:21.713526
+##  3: 2026-05-15 22:47:21.713526
+##  4: 2026-05-15 22:47:21.713526
+##  5: 2026-05-15 22:47:21.713526
+##  6: 2026-05-15 22:47:21.713526
+##  7: 2026-05-15 22:47:21.713526
+##  8: 2026-05-15 22:47:21.713526
+##  9: 2026-05-15 22:47:21.713526
+## 10: 2026-05-15 22:47:21.713526
+## 11: 2026-05-15 22:47:21.713526</code></pre>
+<div class="sourceCode" id="cb152"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb152-1"><a href="#cb152-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir2) <span class="co"># 1 function call</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 20 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 20 bytes</code></pre>
@@ -1407,43 +1412,43 @@ there is a guarantee that it will work at any point.</p>
 ##               &lt;char&gt;              &lt;char&gt;                    &lt;char&gt;
 ##  1: a352d42cb0291199            function                     inner
 ##  2: a352d42cb0291199       outerFunction                     outer
-##  3: a352d42cb0291199            accessed 2026-01-07 21:16:51.18428
+##  3: a352d42cb0291199            accessed 2026-05-15 22:47:21.70622
 ##  4: a352d42cb0291199             inCloud                     FALSE
-##  5: a352d42cb0291199   elapsedTimeDigest          0.006507158 secs
+##  5: a352d42cb0291199   elapsedTimeDigest           0.01299953 secs
 ##  6: a352d42cb0291199           preDigest     .FUN:c411a17f70613a02
 ##  7: a352d42cb0291199           preDigest     mean:22413394efd9f6a3
 ##  8: a352d42cb0291199               class                   numeric
 ##  9: a352d42cb0291199         object.size                        80
 ## 10: a352d42cb0291199            fromDisk                     FALSE
 ## 11: a352d42cb0291199          resultHash                          
-## 12: a352d42cb0291199 elapsedTimeFirstRun          0.001060963 secs
+## 12: a352d42cb0291199 elapsedTimeFirstRun          0.001986265 secs
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:51.186084
-##  2: 2026-01-07 21:16:51.186084
-##  3: 2026-01-07 21:16:51.186084
-##  4: 2026-01-07 21:16:51.186084
-##  5: 2026-01-07 21:16:51.186084
-##  6: 2026-01-07 21:16:51.186084
-##  7: 2026-01-07 21:16:51.186084
-##  8: 2026-01-07 21:16:51.186084
-##  9: 2026-01-07 21:16:51.186084
-## 10: 2026-01-07 21:16:51.186084
-## 11: 2026-01-07 21:16:51.186084
-## 12: 2026-01-07 21:16:51.186084</code></pre>
-<div class="sourceCode" id="cb158"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb158-1"><a href="#cb158-1" tabindex="-1"></a><span class="co"># userTags get appended</span></span>
-<span id="cb158-2"><a href="#cb158-2" tabindex="-1"></a><span class="co"># all items have the outer tag propagate, plus inner ones only have inner ones</span></span>
-<span id="cb158-3"><a href="#cb158-3" tabindex="-1"></a><span class="fu">clearCache</span>(tmpdir1, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb158-4"><a href="#cb158-4" tabindex="-1"></a>outerTag <span class="ot">&lt;-</span> <span class="st">&quot;outerTag&quot;</span></span>
-<span id="cb158-5"><a href="#cb158-5" tabindex="-1"></a>innerTag <span class="ot">&lt;-</span> <span class="st">&quot;innerTag&quot;</span></span>
-<span id="cb158-6"><a href="#cb158-6" tabindex="-1"></a>inner <span class="ot">&lt;-</span> <span class="cf">function</span>(mean) {</span>
-<span id="cb158-7"><a href="#cb158-7" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="dv">1</span></span>
-<span id="cb158-8"><a href="#cb158-8" tabindex="-1"></a>  <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">3</span>, <span class="at">mean =</span> mean) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">notOlderThan =</span> <span class="fu">Sys.time</span>() <span class="sc">-</span> <span class="fl">1e5</span>, <span class="at">userTags =</span> innerTag)</span>
-<span id="cb158-9"><a href="#cb158-9" tabindex="-1"></a>}</span>
-<span id="cb158-10"><a href="#cb158-10" tabindex="-1"></a>outer <span class="ot">&lt;-</span> <span class="cf">function</span>(n) {</span>
-<span id="cb158-11"><a href="#cb158-11" tabindex="-1"></a>  <span class="fu">inner</span>(<span class="fl">0.1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>()</span>
-<span id="cb158-12"><a href="#cb158-12" tabindex="-1"></a>}</span>
-<span id="cb158-13"><a href="#cb158-13" tabindex="-1"></a>aa <span class="ot">&lt;-</span> <span class="fu">Cache</span>(outer, <span class="at">n =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">userTags =</span> outerTag)</span></code></pre></div>
+##  1: 2026-05-15 22:47:21.709714
+##  2: 2026-05-15 22:47:21.709714
+##  3: 2026-05-15 22:47:21.709714
+##  4: 2026-05-15 22:47:21.709714
+##  5: 2026-05-15 22:47:21.709714
+##  6: 2026-05-15 22:47:21.709714
+##  7: 2026-05-15 22:47:21.709714
+##  8: 2026-05-15 22:47:21.709714
+##  9: 2026-05-15 22:47:21.709714
+## 10: 2026-05-15 22:47:21.709714
+## 11: 2026-05-15 22:47:21.709714
+## 12: 2026-05-15 22:47:21.709714</code></pre>
+<div class="sourceCode" id="cb157"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb157-1"><a href="#cb157-1" tabindex="-1"></a><span class="co"># userTags get appended</span></span>
+<span id="cb157-2"><a href="#cb157-2" tabindex="-1"></a><span class="co"># all items have the outer tag propagate, plus inner ones only have inner ones</span></span>
+<span id="cb157-3"><a href="#cb157-3" tabindex="-1"></a><span class="fu">clearCache</span>(tmpdir1, <span class="at">ask =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb157-4"><a href="#cb157-4" tabindex="-1"></a>outerTag <span class="ot">&lt;-</span> <span class="st">&quot;outerTag&quot;</span></span>
+<span id="cb157-5"><a href="#cb157-5" tabindex="-1"></a>innerTag <span class="ot">&lt;-</span> <span class="st">&quot;innerTag&quot;</span></span>
+<span id="cb157-6"><a href="#cb157-6" tabindex="-1"></a>inner <span class="ot">&lt;-</span> <span class="cf">function</span>(mean) {</span>
+<span id="cb157-7"><a href="#cb157-7" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="dv">1</span></span>
+<span id="cb157-8"><a href="#cb157-8" tabindex="-1"></a>  <span class="fu">rnorm</span>(<span class="at">n =</span> <span class="dv">3</span>, <span class="at">mean =</span> mean) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">notOlderThan =</span> <span class="fu">Sys.time</span>() <span class="sc">-</span> <span class="fl">1e5</span>, <span class="at">userTags =</span> innerTag)</span>
+<span id="cb157-9"><a href="#cb157-9" tabindex="-1"></a>}</span>
+<span id="cb157-10"><a href="#cb157-10" tabindex="-1"></a>outer <span class="ot">&lt;-</span> <span class="cf">function</span>(n) {</span>
+<span id="cb157-11"><a href="#cb157-11" tabindex="-1"></a>  <span class="fu">inner</span>(<span class="fl">0.1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>()</span>
+<span id="cb157-12"><a href="#cb157-12" tabindex="-1"></a>}</span>
+<span id="cb157-13"><a href="#cb157-13" tabindex="-1"></a>aa <span class="ot">&lt;-</span> <span class="fu">Cache</span>(outer, <span class="at">n =</span> <span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">userTags =</span> outerTag)</span></code></pre></div>
 <pre><code>## No cachePath supplied and getOption(&#39;reproducible.cachePath&#39;) is inside a temporary directory;
 ##   this will not persist across R sessions.</code></pre>
 <pre><code>## No cachePath supplied and getOption(&#39;reproducible.cachePath&#39;) is inside a temporary directory;
@@ -1453,57 +1458,57 @@ there is a guarantee that it will work at any point.</p>
 <pre><code>## Saved! Cache file: a481e2b85f7337f2.rds; fn: rnorm</code></pre>
 <pre><code>## Saved! Cache file: 9691c7bae9ad6582.rds; fn: inner</code></pre>
 <pre><code>## Saved! Cache file: 2d26a68d5154433e.rds; fn: outer</code></pre>
-<pre><code>## Saved! Cache file: 2e46ad9c8f6c63f4.rds; fn: Cache</code></pre>
-<div class="sourceCode" id="cb165"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb165-1"><a href="#cb165-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir1) <span class="co"># rnorm function has outerTag and innerTag, inner and outer only have outerTag</span></span></code></pre></div>
+<pre><code>## Saved! Cache file: a094cae4475c01b3.rds; fn: Cache</code></pre>
+<div class="sourceCode" id="cb164"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb164-1"><a href="#cb164-1" tabindex="-1"></a><span class="fu">showCache</span>(tmpdir1) <span class="co"># rnorm function has outerTag and innerTag, inner and outer only have outerTag</span></span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 252 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 252 bytes</code></pre>
 <pre><code>##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
-##  1: 2e46ad9c8f6c63f4            function                            Cache
-##  2: 2e46ad9c8f6c63f4            userTags                         outerTag
-##  3: 2e46ad9c8f6c63f4            accessed        2026-01-07 21:16:51.23474
-##  4: 2e46ad9c8f6c63f4             inCloud                            FALSE
-##  5: 2e46ad9c8f6c63f4   elapsedTimeDigest                 0.003523111 secs
-##  6: 2e46ad9c8f6c63f4           preDigest             FUN:f4ab56347506d214
-##  7: 2e46ad9c8f6c63f4           preDigest cacheSaveFormat:cf2828ea967d53e7
-##  8: 2e46ad9c8f6c63f4           preDigest          dryRun:e9aac936a0e8f6ae
-##  9: 2e46ad9c8f6c63f4           preDigest            .FUN:ab4b977119e40b21
-## 10: 2e46ad9c8f6c63f4           preDigest  .cacheChaining:71681d621365dfd7
-## 11: 2e46ad9c8f6c63f4           preDigest     .cacheExtra:c85d88fc56f4e042
-## 12: 2e46ad9c8f6c63f4           preDigest   .functionName:c85d88fc56f4e042
-## 13: 2e46ad9c8f6c63f4           preDigest            conn:118387d5d48f757d
-## 14: 2e46ad9c8f6c63f4           preDigest             drv:9ce9a83896bf68a1
-## 15: 2e46ad9c8f6c63f4           preDigest               n:82dc709f2b91918a
-## 16: 2e46ad9c8f6c63f4               class                          numeric
-## 17: 2e46ad9c8f6c63f4         object.size                             1008
-## 18: 2e46ad9c8f6c63f4            fromDisk                            FALSE
-## 19: 2e46ad9c8f6c63f4          resultHash                                 
-## 20: 2e46ad9c8f6c63f4 elapsedTimeFirstRun                  0.03766489 secs
+##  1: a094cae4475c01b3            function                            Cache
+##  2: a094cae4475c01b3            userTags                         outerTag
+##  3: a094cae4475c01b3            accessed        2026-05-15 22:47:21.75370
+##  4: a094cae4475c01b3             inCloud                            FALSE
+##  5: a094cae4475c01b3   elapsedTimeDigest                 0.004555702 secs
+##  6: a094cae4475c01b3           preDigest             FUN:f4ab56347506d214
+##  7: a094cae4475c01b3           preDigest cacheSaveFormat:cf2828ea967d53e7
+##  8: a094cae4475c01b3           preDigest          dryRun:e9aac936a0e8f6ae
+##  9: a094cae4475c01b3           preDigest            .FUN:a844fd4a43c312e6
+## 10: a094cae4475c01b3           preDigest  .cacheChaining:71681d621365dfd7
+## 11: a094cae4475c01b3           preDigest     .cacheExtra:c85d88fc56f4e042
+## 12: a094cae4475c01b3           preDigest   .functionName:c85d88fc56f4e042
+## 13: a094cae4475c01b3           preDigest            conn:118387d5d48f757d
+## 14: a094cae4475c01b3           preDigest             drv:9ce9a83896bf68a1
+## 15: a094cae4475c01b3           preDigest               n:82dc709f2b91918a
+## 16: a094cae4475c01b3               class                          numeric
+## 17: a094cae4475c01b3         object.size                             1008
+## 18: a094cae4475c01b3            fromDisk                            FALSE
+## 19: a094cae4475c01b3          resultHash                                 
+## 20: a094cae4475c01b3 elapsedTimeFirstRun                  0.02816415 secs
 ##              cacheId              tagKey                         tagValue
 ##               &lt;char&gt;              &lt;char&gt;                           &lt;char&gt;
 ##                    createdDate
 ##                         &lt;char&gt;
-##  1: 2026-01-07 21:16:51.273777
-##  2: 2026-01-07 21:16:51.273777
-##  3: 2026-01-07 21:16:51.273777
-##  4: 2026-01-07 21:16:51.273777
-##  5: 2026-01-07 21:16:51.273777
-##  6: 2026-01-07 21:16:51.273777
-##  7: 2026-01-07 21:16:51.273777
-##  8: 2026-01-07 21:16:51.273777
-##  9: 2026-01-07 21:16:51.273777
-## 10: 2026-01-07 21:16:51.273777
-## 11: 2026-01-07 21:16:51.273777
-## 12: 2026-01-07 21:16:51.273777
-## 13: 2026-01-07 21:16:51.273777
-## 14: 2026-01-07 21:16:51.273777
-## 15: 2026-01-07 21:16:51.273777
-## 16: 2026-01-07 21:16:51.273777
-## 17: 2026-01-07 21:16:51.273777
-## 18: 2026-01-07 21:16:51.273777
-## 19: 2026-01-07 21:16:51.273777
-## 20: 2026-01-07 21:16:51.273777
+##  1: 2026-05-15 22:47:21.782937
+##  2: 2026-05-15 22:47:21.782937
+##  3: 2026-05-15 22:47:21.782937
+##  4: 2026-05-15 22:47:21.782937
+##  5: 2026-05-15 22:47:21.782937
+##  6: 2026-05-15 22:47:21.782937
+##  7: 2026-05-15 22:47:21.782937
+##  8: 2026-05-15 22:47:21.782937
+##  9: 2026-05-15 22:47:21.782937
+## 10: 2026-05-15 22:47:21.782937
+## 11: 2026-05-15 22:47:21.782937
+## 12: 2026-05-15 22:47:21.782937
+## 13: 2026-05-15 22:47:21.782937
+## 14: 2026-05-15 22:47:21.782937
+## 15: 2026-05-15 22:47:21.782937
+## 16: 2026-05-15 22:47:21.782937
+## 17: 2026-05-15 22:47:21.782937
+## 18: 2026-05-15 22:47:21.782937
+## 19: 2026-05-15 22:47:21.782937
+## 20: 2026-05-15 22:47:21.782937
 ##                    createdDate
 ##                         &lt;char&gt;</code></pre>
 </div>
@@ -1517,9 +1522,9 @@ piece of code is run, then the <code>cacheId</code> can be manually
 extracted (it is reported at the end of a Cache call) and manually
 placed in the code, passed in as, say,
 <code>cacheId = &quot;ad184ce64541972b50afd8e7b75f821b&quot;</code>.</p>
-<div class="sourceCode" id="cb170"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb170-1"><a href="#cb170-1" tabindex="-1"></a><span class="do">### cacheId</span></span>
-<span id="cb170-2"><a href="#cb170-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
-<span id="cb170-3"><a href="#cb170-3" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1)</span></code></pre></div>
+<div class="sourceCode" id="cb169"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb169-1"><a href="#cb169-1" tabindex="-1"></a><span class="do">### cacheId</span></span>
+<span id="cb169-2"><a href="#cb169-2" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb169-3"><a href="#cb169-3" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1)</span></code></pre></div>
 <pre><code>## Saved! Cache file: ca275879d5116967.rds; fn: rnorm</code></pre>
 <pre><code>## [1] -0.6264538
 ## attr(,&quot;.Cache&quot;)
@@ -1530,8 +1535,8 @@ placed in the code, passed in as, say,
 ## [1] &quot;cacheId:ca275879d5116967&quot;
 ## attr(,&quot;callInCache&quot;)
 ## [1] &quot;&quot;</code></pre>
-<div class="sourceCode" id="cb173"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb173-1"><a href="#cb173-1" tabindex="-1"></a><span class="co"># manually look at output attribute which shows cacheId: 422bae4ed2f770cc</span></span>
-<span id="cb173-2"><a href="#cb173-2" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">cacheId =</span> <span class="st">&quot;422bae4ed2f770cc&quot;</span>) <span class="co"># same value</span></span></code></pre></div>
+<div class="sourceCode" id="cb172"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb172-1"><a href="#cb172-1" tabindex="-1"></a><span class="co"># manually look at output attribute which shows cacheId: 422bae4ed2f770cc</span></span>
+<span id="cb172-2"><a href="#cb172-2" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">1</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">cacheId =</span> <span class="st">&quot;422bae4ed2f770cc&quot;</span>) <span class="co"># same value</span></span></code></pre></div>
 <pre><code>## cacheId passed to override automatic digesting; using 422bae4ed2f770cc</code></pre>
 <pre><code>## Saved! Cache file: 422bae4ed2f770cc.rds; fn: rnorm</code></pre>
 <pre><code>## [1] 0.1836433
@@ -1543,8 +1548,8 @@ placed in the code, passed in as, say,
 ## [1] &quot;cacheId:422bae4ed2f770cc&quot;
 ## attr(,&quot;callInCache&quot;)
 ## [1] &quot;&quot;</code></pre>
-<div class="sourceCode" id="cb177"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb177-1"><a href="#cb177-1" tabindex="-1"></a><span class="co"># override even with different inputs:</span></span>
-<span id="cb177-2"><a href="#cb177-2" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">cacheId =</span> <span class="st">&quot;422bae4ed2f770cc&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb176"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb176-1"><a href="#cb176-1" tabindex="-1"></a><span class="co"># override even with different inputs:</span></span>
+<span id="cb176-2"><a href="#cb176-2" tabindex="-1"></a><span class="fu">rnorm</span>(<span class="dv">2</span>) <span class="sc">|&gt;</span> <span class="fu">Cache</span>(<span class="at">cachePath =</span> tmpdir1, <span class="at">cacheId =</span> <span class="st">&quot;422bae4ed2f770cc&quot;</span>)</span></code></pre></div>
 <pre><code>## cacheId passed to override automatic digesting; using 422bae4ed2f770cc</code></pre>
 <pre><code>## Object to retrieve (fn: rnorm, 422bae4ed2f770cc.rds) ...</code></pre>
 <pre><code>## Loaded! Cached result from previous rnorm call</code></pre>
@@ -1568,17 +1573,17 @@ database by default). In addition, there are several helpers in the
 <code>keepCache</code> and <code>clearCache</code> that may be useful.
 Also, one can access cached items manually (rather than simply rerunning
 the same <code>Cache</code> function again).</p>
-<div class="sourceCode" id="cb182"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb182-1"><a href="#cb182-1" tabindex="-1"></a><span class="co"># As of reproducible version 1.0, there is a new backend directly using DBI</span></span>
-<span id="cb182-2"><a href="#cb182-2" tabindex="-1"></a>mapHash <span class="ot">&lt;-</span> <span class="fu">unique</span>(<span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;project&quot;</span>)<span class="sc">$</span>cacheId)</span></code></pre></div>
+<div class="sourceCode" id="cb181"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb181-1"><a href="#cb181-1" tabindex="-1"></a><span class="co"># As of reproducible version 1.0, there is a new backend directly using DBI</span></span>
+<span id="cb181-2"><a href="#cb181-2" tabindex="-1"></a>mapHash <span class="ot">&lt;-</span> <span class="fu">unique</span>(<span class="fu">showCache</span>(tmpDir, <span class="at">userTags =</span> <span class="st">&quot;project&quot;</span>)<span class="sc">$</span>cacheId)</span></code></pre></div>
 <pre><code>## Cache size:</code></pre>
 <pre><code>## Total (including Rasters): 676 bytes</code></pre>
 <pre><code>## Selected objects (not including Rasters): 676 bytes</code></pre>
-<div class="sourceCode" id="cb186"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb186-1"><a href="#cb186-1" tabindex="-1"></a>map <span class="ot">&lt;-</span> <span class="fu">loadFromCache</span>(mapHash[<span class="dv">1</span>], <span class="at">cachePath =</span> tmpDir)</span></code></pre></div>
+<div class="sourceCode" id="cb185"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb185-1"><a href="#cb185-1" tabindex="-1"></a>map <span class="ot">&lt;-</span> <span class="fu">loadFromCache</span>(mapHash[<span class="dv">1</span>], <span class="at">cachePath =</span> tmpDir)</span></code></pre></div>
 <pre><code>## Loaded! Cached result from previous  call</code></pre>
-<div class="sourceCode" id="cb188"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb188-1"><a href="#cb188-1" tabindex="-1"></a>terra<span class="sc">::</span><span class="fu">plot</span>(map)</span></code></pre></div>
-<p><img role="img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAqAAAAEgCAMAAABcujGyAAAAeFBMVEUAAAAAADoAAGYAOjoAOpAAZrY6AAA6ADo6AGY6OpA6kLY6kNtmAABmADpmAGZmOjpmOpBmZjpmkNtmtv+QOgCQOjqQOmaQtpCQ29uQ2/+2ZgC225C2/7a2//++vr7bkDrb25Db///95yX/tmb/25D//7b//9v////J3AjrAAAACXBIWXMAAA7DAAAOwwHHb6hkAAAHLElEQVR4nO3dbVMaZxxG8YUIalFrA6SFlmzpPn3/b1h2WZBMMyF0Fvnfx/N7EUbNUHt55gYNzmaNFFh2609A+hEDVWgGqtAMVKEZqEIzUIVmoArNQBWagSo0A1VoBqrQDFShGahCM1CFZqAKzUAVmoEqNANVaAaq0AxUoRmoQjNQhWagCs1AFZqBKjQDVWgGqtAMVKEZqEIzUIVmoArNQBWagSo0A1VoBqrQUg20etk0eZbdbW/9iei6Eg60mDRN+WihbAkHms/2B2nTfG1lQLdeOYBUN6ie7v7+vLt5PZ6g2T84qX5xhpTuBuV0tCrvV8e3DRSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibMBPNCP+u+fnP9deqDfe2dTTrNsfnzjYdMUXcOz9gOMV3oZaGBnA62e5k0xOvxz73q86W6L8aZ6mjX55L2mvyYDDexsoMXulKwX/RFafHroAm2rbQ/T6nnVpM9AAzv/EN/se2zVX/7cB5rvqjXQeD5qoHn/XDOflV2g3YnaVpu/PTtNmIEG9jOB5v0Tz+p1uw+0/3Oa/bIw0Eg+ZqD54Vuk9bxP8/i9kQ/xsdAD/e7PQQ/n5+4xvfvY7sxcz/qP7XtNnYEGdvaLc/obBX2R+2/q29Nz7Y+ZQvmIga77Y3N/anaB9g/sBeVXsg00MM4X5//jbGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGCgSZwMDReJsYKBISW9QL09+JcdAkVLdoP8txmx8/M1FA0VKdoNyOjueoPsrzd06p+El+8UZUMIb5KM/fIjHS3mDejEyUDrOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGCgSZwMDReJsYKBInA0MFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEjJblBko9+nJ9fxMlCmVDeol6tyOm/Kx+3hPQaKlOoG1cum/rJpbxqvNEeW6gb1Yt7eVK+eoGzJblDer3ZPRE8uNWegSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGCgSZwMDReJsYKBInA0MFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGChSshuU02zS9Bfy6hgoUqobtBfyKsYbA6VLdYOuzOrlLy+FCJfqBvWyvcZc9euDJyhbshu01zpu2kf5wzsMFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGCgSZwMDReJsYKBInA0MFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEipblA9ZZ2xV5pjS3aD6nn17TsMFCndDYq77TdvGygSZwMDReJsYKBInA0MFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFAkzgYGisTZwECROBsYKBJnAwNF4mxgoEicDQwUibOBgSJxNjBQJM4GBorE2cBAkTgbGCgSZwMDReJsYKBInA0MFImzgYEicTYwUCTOBgaKxNnAQJE4GxgoEmcDA0XibGCgSJwNDBSJs4GBInE2MFCkZDcousskjd6uRWOgSKluUC/m7U35eLwWjYEipbpB9bJ5u9lfaQ7oxiNHkOoGhxP0YXN4z9dr/GeucadX+USxUg20KaftEXPyHNRAkZIN9D8MFMlA3/1ODfQSBvrud2qgl+AEKiQDVWgGqtAMVKEZqEIzUIVmoAqNEmiRZfOh77NeZNlk6Dttmnw2/H1yQQKtnlcnrxsZSD45vCZlSOXUQC8ACbR83NbL1fm/d7HBj7t6+ZuBXgASaLF7KF4PftgdX3Y6oHzmQ/wlDPRHds8cBr7H3VFvoJeABHqdh/jyfvC7zNtXsVroz4MEepVvkoa/x44n6CUggV7lx0zr65x2BnoJSqCCMlCFZqAKzUAVmoEqNANVaAaq0AxUoRmoQjNQhWagCs1AFZqBKjQDVWgGqtAMVKEZqEIzUIX2L+2/KozKkklxAAAAAElFTkSuQmCC" /><!-- --></p>
-<div class="sourceCode" id="cb189"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb189-1"><a href="#cb189-1" tabindex="-1"></a><span class="do">## cleanup</span></span>
-<span id="cb189-2"><a href="#cb189-2" tabindex="-1"></a><span class="fu">unlink</span>(<span class="fu">dirname</span>(tmpDir), <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb187"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb187-1"><a href="#cb187-1" tabindex="-1"></a>terra<span class="sc">::</span><span class="fu">plot</span>(map)</span></code></pre></div>
+<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAqAAAAEgCAIAAADkBlbXAAAACXBIWXMAAA7DAAAOwwHHb6hkAAARMElEQVR4nO3deXhU9b3A4TPJJCQQFkETQdBrFNytCypLKbizSHGrjxY3MFKLrVUWN8RbLFapIlWsC7Ze12pdiloV5GKrVSpqodqKsoTIJkhYhBCJJJPM/UPAVIMMvcjgb973LzJzzsk3z3OYzzlnZp4TSyaTEQAQlqx0DwAAbH8CDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeLZZYt2SD94rXfFZMt2DALBFAk8KqqcM63bVy9VRFCVXTB7aqUPH087td+TBJ948fV26JwOgYQJPCpIVi2cvrkhGUWLm7Ve/etIzpbPfmTX7iW7PD//N+7VfLFVbW1tVT3V1dfomBsh08XQPwLdK7cdLazudd3hBFEWNDzn+6Ir75iWiA7M3Prlw4cLy8vLNy064+4bivdbH49kNbgm+IcvLowGDxh166KHpHgTSTOBJSbJ61sQ77q0sbrJL83/85V/rjz0yv2Lm5Dea7l9Sbw8qLi4uLi7e/GO/70+bMaVVm93tY+xQ/S5ct3DhQoEHL76kIKfr0Psum15aNmNyWVmjKOvV0kSH9wf9cFqvByce4PwcYKck8KQgq/UxZ110TP1Hkgc8POfsHLsPwM7Kh+z4j8Ry1B1gZybwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkK86AZmloqJixIgRW7pXQvPmzceMGROLxba2mbpPl5fOXVzVfO/9i1s12tJCn8587I81vc89pvnmzVWvKn1v/trGbfdr36YgO4qiKPnJ3Df+taxm480Zs1q0P/o7bba4PdgGAg9klgULFkx86p6RQ1s2+OxPr10xatSo/Pz8r9tE3dLnh55W8sCywn2ary5be+Dwx568umvzrx4SVM974JrLn+jdpf/GwH86Y9xZp18/PWefdrWLlrQ4Y/xTd52zT87a54edOPjNwl0bR1EURbmdRr3y+/Nbb/XwArZO4IGM06pl9sXnNm/wqStGrtjq6jXTxw55qviOD944a/esqpkju3Qf+XD/qT/Zs/47nutfueH0Ife9/u5HNV17b3yobv6Ey29YOeCVRT8/skntsqcHdP7R1U+f9MSZi+ctajto4ntju+T8//8uqM978ADbpjpW3GfY4JOLsqIoym9/8D7xirWVyX9fJO/wAeMenvyXm47L/WKtefM/6dz/h4c1iaIou3WvvkfXlM5dWlddVvrRXvsWLp81453SFVV1O/TvIHDO4AG2TZPOl47rHCVXvfXoAy9Oe2nigrNGjtv/S7ddymre7oDmUeU/m31xsT2v553v9dz475qyxx99fbdug/eJlkwqq5zx6sk9dm2Rv7J0ebsB9z0xtt+e7uHE9uAMHuA/UpdIJJJZjaJPF8xZWJHc+vKfq1n22m9KunYbnRj22OjujaN4h+8Pv/Hx6XPfnfGvD98Z0+aJQVc/syblbcHXEXiAbVPz6Zo16xOx3bpccNWoO595/LzVY258ujyVKq9//6GSYzpeNKlo2JR3/jTkqGaxKLv41GtvuKTbbllRFOXuffb5xyZmvjW39pv+A8gMAg+wTRLv39Kjfcmz6z7/KZbbKDdZm9j6u+fJNS9cdsrP11zy0sznbzzroM+v3dctffbaC8e8unFTyU8+Xl5T1KbQ6zLbhffggcySl5c3e151+04LGny2tjbKzv7698DjB/2gf4fuI0puSQw8rMlHU28bu6DnracUxWrL/jj6zkXdr/tZj5YNfcstufKZu5+Md7mh6awX/jAriqIoymr1nZ499t990cUXnV87+pKjGi966bbRZaePP2cvgWe7EHggs3To0KHsw8UbNmxo8NmCgoLc3NwGn9osftDQZ19oNfbux29/JavwgNMenj7o+D2yosT6j+e8/+HBNfUWzC48uNvhbfM+P1lfndj1qD0WPjPhns2bOWBQp+PO+enEl1vfc/8L946v3OXAH/5h+kVdC30Jnu0jlkz6PAffiKLC5jOmtGqzu4NIdqh+F64bdOmEvn37pnsQSDOXggAgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACz3+g9rPKqkS6hwDgawg82y7x9+u7DHxmQ7rHAGDL4ukegG+BusW/+0GPUW9VJzc9UL12eeX9+7a7Iu+Ue967u0+jdM4GQIMEnq3LanfeuPEfllzz2oHX3D782NbxxMxfnDjhsMn39M3La1Gv7mVlZeXl5fXWS35lSwDsIAJPKnL37D16Use/3jb4xwNmXnn3da0bx/NaFBUV/fu5+5577tm6det6D8R27JAAfEHgSVV24feGPznp+PsuP//k+etX73H0VxaIx+PxuD0KYKfg5ZhtEWtxxKAH/rfHi49OjQ6z7wDsxLxIs80ad+h9cYd0DwHA1/I1OQAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIUT/cAfEvUrfng5clvrdr9e98/esOLt46fvKzpYWdcOuiEdrnpHgyAhgg8qaj861Xdz3+1/ffaLb7trvz8RPszBxxROeXyPvPG/+32YwvSPRwAXyXwpKD6zT9MPnTctIdPa7rygX6dpl/20rATGkX991x8zOPTqo89edNJ/PLly9esWVNvtWQ6ZgUgigSe1MRisSgZRVFsl64Dr9rjgJyND9bV1W94fn5+bW1tWuYD4EsEnhTkHnN2ryHn9hxQOuqXw069uH2UXD3j0V//8sbXu9x6a84XSzVr1qxZs2b1Vovt8EEB2EjgSUWT7978+pSpz/6jIDuKoihKrlv8Yd1xd7xUckILEQfYKQk8qYkVdDixf4eNP2Ttdep1o9M6DgBfz/fgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAk5r1c57+xY/OvXDI2Oc+qExGURRFiXfuvfSON2vSPBcADRJ4UpBc8WRJr5/P3ufEHm1n3/SDgY8uSERRVLfszWenLa5L92wANCSe7gH4NqiZMeXdY29++8o+jaPze+994Qk/e6j7xIFFX16qoqKisrKy3gPJHTgiAP/GGTwpiOXlR8uXfVIXRVGssN+Nw+O/vuKRhYkvL1VVVbWunjTMCcAmzuBJQU7nkoGf9u5+4t9+fP2tQ7q37X/79S/37nlKq9j6wt71lioqKioqqn9eH9vRcwKwicCTikaHDn1pRo9Jkxc2y46iKKvtmb97Zb/nHnn89fy9s9M9GgANEXhSlFt0ZL8Ljtz0U3bLQ0677JDT0jkQAF/De/AAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABiqd7AL4Fkqtf/tVVj8xOfOWJnKMuvWtwx007USKRqKmp2bGjAdAwgWfrYrt06d//7ZJzxkUlt5y3f/YXT2TvVVjvGtCiRYvKy8vrrZfcYRMC8CUCTwpi+W17XDH89OdeOOmc/t1ytrRUcXFxcXFx/dV2wGgANEjgSVGj7jc/f1SjLdYdgJ2KwJOqeNOWzdI9AwAp8il6AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQAIPAAESeAAIkMADQIAEHgACJPAAECCBB4AACTwABEjgASBAAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAhRP9wB8m9RVrVq6dNWnybyWbfbYrXF2uscBYIucwZOS6rJnrjnlgMKi/TqfdErfk797UOvCDicPe3r+hnTPBUDDBJ4U1M67c+DIxWc8Nmf1ysXz586dv6h81fyJAypuumj8nNp0zwZAQ1yiJwWJD95d0eOicw9rtXl/ibc46MxLet4+fk4i2m/TpfqysrLy8vLNK/Xq2WXCY2vj8Uy8kl9XV5dMJrOzM/Fvj6KopqY6Jyc3Xb+9XbvCNm3apOu3w84jlkwm0z0DO726jx484/iHDhw95kcnHNquRW5UXfHR+688eN2100+d9GxJu02XgWpra6urqzevNHPmzI4dOzZq1Cg9M6fVkiVLqqqq2rdvn+5B0uO1117r3LlzPO78AdLJJXpSkLXH+fc/cva6+y/uuldBPDs7XtC204V3L+392/8Z2K7eHpSdnZ1fTywWS9/EAJnOITYpie3S8eI7Xrz4jiiqq01E2XFHhgA7N4FnG2Vl22kAdn5eq/mmFBQUZOynzPLy8jL50y1NmzbNynKRB9LMh+wAIECOsgEgQAIPAAESeAAIkMADQIAEHgACJPB8I5IbVpX+c9aSdZl5L5oNK+b+/a135q+q3vqigfps3p8nv7fWN3QgnQSe7a961l19D+k8YMTQPt/pNHzq6sx6ma+Z89vTDzrirJE3XXPGkYf3f3BeIt0DpUHl69ef0e/655fVpXsQyGgCz/aWXPX0f99UO+zPr/5p8rTfdvrTNb+ZlUmn8VVTb/nFykumvj1p4qS3nz977ogxUz9L90g7WHLN1BFXv1TbwmsLpJn/hGxvNTNffbtDn15tsqKooGuf7378+t9WZM45fLJml86XXXlm+5woiuK7ty1KVFVl1mlscuULV4765Cc3n76b1xZIM/8J2d5qVq2o2KWwVVYURVF2q91afFK+KnMaF2vW6aKhp/xXVlS74o1fl/zq4wGDT2qc7pl2oLplT11xU93wsWe0didBSDuBZ3vLzs3Jqt7w+efLkhs+2xDPzUnzRDtY3eq37ynp+r2hH/R6aMqNXZuke5wdJ7n8ySE3Vl1w6aHrFy9bW73hk6WLV1aleybIYG42w/aW0+Gg4oWz5yeiI+PJNaWln+177B4ZdMuZ5Jo/Dz/pZ0sG3D9twlEtM+z4uW5tZd6uqx4bMuCxZOWCRfOzrh3cbOyzI7pm2PEd7DTcbIbtrrb0jpP6vnbWwzd3++jOC0bU3fLW7T0y5jJ13Uf39uo8qc/vR3bNj6IoimW1LD5s7xYZd7068c71Rw9u/PvXrt4/g47tYGfjDJ7tLnvfnzw+IWv0bcOmNjn82olXZU7doyiqW7mhRfu1E0cOmxhFURTF8o4b9dzIbhl3Dhsr2LvjEY0aZ9yBDexUnMEDQIAy7E1CAMgMAg8AARJ4AAiQwANAgAQeAAIk8AAQIIEHgAAJPAAESOABIEACDwABEngACJDAA0CABB4AAiTwABAggQeAAAk8AARI4AEgQP8Hw/NKPL8nQIwAAAAASUVORK5CYII=" /><!-- --></p>
+<div class="sourceCode" id="cb188"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb188-1"><a href="#cb188-1" tabindex="-1"></a><span class="do">## cleanup</span></span>
+<span id="cb188-2"><a href="#cb188-2" tabindex="-1"></a><span class="fu">unlink</span>(<span class="fu">dirname</span>(tmpDir), <span class="at">recursive =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
 </div>
 </div>
 <div id="alternative-database-backends" class="section level1" number="2">
