@@ -1,6 +1,6 @@
-d5be91266edeb9700cba9b43d0f6c816 *DESCRIPTION
+6e15416c3e8d236ea3b6afee789b274b *DESCRIPTION
 17bdebc532574d28e5a1d6fd7517b36e *NAMESPACE
-9400f2ce2f4faad256e425a2aff39735 *NEWS.md
+7d1af1560b5a5c6fad0c8832575a55d8 *NEWS.md
 fc4dea17442d958bad378a824b391342 *R/DBI.R
 d10f828aefaad8f49cc9f06812f61b70 *R/GPT2.R
 51bbd5f5a048aa5559dc20f7b24b3d38 *R/cache-helpers.R
@@ -42,7 +42,7 @@ a7c4a824e82df46a9d14ae09cf529916 *inst/CITATION
 fb7383ec84903f701a9359329ba9aad9 *inst/WORDLIST
 d5ef0e5ffd588d30a671478f7f1959aa *inst/doc/Intro-to-Cache.R
 2e712e925bb6c39cd86c6a2d63c4a8e4 *inst/doc/Intro-to-Cache.Rmd
-5daa59a8fe42724216707f885554e764 *inst/doc/Intro-to-Cache.html
+50fd51ac8dbec0d838b036fdb3655e8a *inst/doc/Intro-to-Cache.html
 ae3b3df9970b49b6523e608759bc957d *inst/ex/luxSmall.cpg
 e7943e3beda336587f12211a0d11b5f2 *inst/ex/luxSmall.dbf
 0aa2d181cd4b0bc5953c646ccce02a6d *inst/ex/luxSmall.prj
@@ -127,7 +127,7 @@ c986daf392431095e0cffc8dd43ecd4c *man/normPath.Rd
 5d00970f18f5690d2195fe8e3b1ed1b4 *man/numCoresToUse.Rd
 27a5f95cc450922a8b530dd259fc2f78 *man/objSize.Rd
 eebd747f83f437b10355f1fe24e495ad *man/paddedFloatToChar.Rd
-5001b3f88e7dd52a8315e7c1fc54c44c *man/pkgEnv.Rd
+cbdea308785ec807358c34b6a11530ae *man/pkgEnv.Rd
 a4a58c833241d3a178d839194d2b619b *man/postProcess.Rd
 7ceac351188f7f7dad4bd1aa38080e76 *man/postProcessTo.Rd
 3d3ba51e4119fa5475456d60b3cb6824 *man/preProcess.Rd
@@ -142,7 +142,7 @@ fbf6135b53caa3c1b98bcb6ec517f3d1 *man/prepopulateCacheAsync.Rd
 3be14fb02eb4e233efc46ec604331630 *man/rasterRead.Rd
 d1c877dd5e497a05edee1f24d3aa3269 *man/relativePaths.Rd
 653e5b3345ec771caf5cf1fa4f741748 *man/remapFilenames.Rd
-cc70514b485a0750e2cf9e46feb6969e *man/reproducible-package.Rd
+5322eb933137e6f1cff8b8f016e46bd9 *man/reproducible-package.Rd
 0a368c35a0c6c13cdf8116d7b0fcb1a0 *man/reproducibleOptions.Rd
 19f05ca0b281d59f10ebcc7160240220 *man/retry.Rd
 420a2765de6a7c5380e138bc025e9308 *man/robustDigest.Rd
@@ -155,7 +155,7 @@ e625cb4f67ae01681493266e2b5361f4 *man/setSubAttrInList.Rd
 a69fd81a0bc8a36f9bd1ce7496a6be13 *man/tempfile2.Rd
 2be226188c50af2606205386454ae9d1 *man/terra-migration.Rd
 50ae3e6a6a7916b2c80b8d89e03fe529 *man/testForArchiveExtract.Rd
-947693ebf0267b1e96f73134f6f7b03f *man/unrarPath.Rd
+9d19f248e894356c65e1c2b1dee1d4b2 *man/unrarPath.Rd
 4f0881572847f61c626405f846fea40b *man/usesPointer.Rd
 243064afcc996203781b830b6b2a1f9a *man/viewCache.Rd
 a3aea26b2762b801933fc9bf6f76dcdf *man/writeFuture.Rd
@@ -171,7 +171,7 @@ c1949fe262081ef83e9e3aeb40dbeff3 *tests/testthat/test-checksums.R
 51c701ab74092be4e98abfaa11ec6bf1 *tests/testthat/test-cloud.R
 c74d0400e299e0b121b75b543c294acb *tests/testthat/test-cluster.R
 5cdebf3db0d5e1f7c3f74e5f79fe7bdc *tests/testthat/test-copy.R
-87cb6368569bb8a67e0369b9a71eb150 *tests/testthat/test-destinationPathShared.R
+d01ffffa42c9e538b1210180cb8f8d22 *tests/testthat/test-destinationPathShared.R
 12e30d25202c8d207565f0f4c96172fd *tests/testthat/test-devMode.R
 7865607cc389fe90def7e71cce0391da *tests/testthat/test-download.R
 acc2aff565b716d396c1bef0ca6ef4c2 *tests/testthat/test-examples.R
