@@ -5,7 +5,8 @@ utils::globalVariables(c(
 
 #' Download and optionally post-process files
 #'
-#' \if{html}{\figure{lifecycle-maturing.svg}{options: alt="maturing"}}
+#' @description
+#' `r lifecycle::badge("stable")`
 #'
 #' This function can be used to prepare R objects from remote or local data sources.
 #' The object of this function is to provide a reproducible version of
@@ -16,8 +17,6 @@ utils::globalVariables(c(
 #' To trigger the first stage, provide `url` or `archive`.
 #' To trigger the second stage, provide `studyArea` or `rasterToMatch`.
 #' See examples.
-#'
-#' @note This function is still experimental: use with caution.
 #'
 #' @section Stage 1 - Getting data:
 #'
@@ -51,8 +50,6 @@ utils::globalVariables(c(
 #'   NOTE: checksumming does not occur during the post-processing stage, as
 #'   there are no file downloads. To achieve fast results, wrap
 #'   `prepInputs` with `Cache`.
-#'
-#'   NOTE: `sf` objects are still very experimental.
 #'
 #' \subsection{postProcessing of `Spat*`, `sf`, `Raster*` and `Spatial*` objects:}{
 #'
@@ -141,22 +138,39 @@ utils::globalVariables(c(
 #'   `prepInputs` or `preProcess`, comparing the file on hand with the ad hoc
 #'   `CHECKSUMS.txt`. See table in [preProcess()].
 #'
-#' @param alsoExtract Optional character string naming files other than
-#'   `targetFile` that must be extracted from the `archive`. If
-#'   `NULL`, the default, then it will extract all files. Other options:
-#'   `"similar"` will extract all files with the same filename without
-#'   file extension as `targetFile`. `NA` will extract nothing other
-#'   than `targetFile`. A character string of specific file names will cause
-#'   only those to be extracted. Each element may also be a regular expression:
-#'   if an element does not match any archive member literally (by relative path
-#'   or basename), it is passed to `grep()` against the archive's file list and
-#'   all matching members are extracted. For example,
+#' @param alsoExtract Which files to fetch or extract in addition to
+#'   `targetFile`. Spatial data rarely arrives as one file -- a shapefile is
+#'   five or six, and a raster often has a `.aux.xml`, `.ovr` or `.tfw`
+#'   alongside carrying its attribute table, overviews or georeferencing --
+#'   so this controls how much of that company comes along.
+#'
+#'   The default depends on where the files are coming from, because
+#'   "everything" only means something when a container bounds it:
+#'
+#'   \tabular{lll}{
+#'     **`alsoExtract`** \tab **from an `archive`** \tab **from a `url`** \cr
+#'     `NULL` (default) \tab every file in the archive \tab as for `"similar"` \cr
+#'     `"similar"` \tab files sharing `targetFile`'s name without its extension
+#'       \tab same, discovered by listing the remote directory \cr
+#'     `NA` or `"none"` \tab `targetFile` only \tab `targetFile` only \cr
+#'     a character vector \tab those files only \tab those files only \cr
+#'   }
+#'
+#'   An archive bounds what "all files" can mean, so `NULL` extracts all of it.
+#'   A `url` has no such bound -- the server may hold thousands of unrelated
+#'   files -- so `NULL` there means `targetFile` and its companions, never the
+#'   whole remote directory.
+#'
+#'   Each element of a character vector may also be a regular expression: if an
+#'   element does not match any archive member literally (by relative path or
+#'   basename), it is passed to `grep()` against the archive's file list and all
+#'   matching members are extracted. For example,
 #'   `alsoExtract = "CMD_sm|CMD_sp"` extracts every file whose name contains
 #'   `CMD_sm` or `CMD_sp`. See table in [preProcess()].
 #'
 #' @param destinationPath Character string of a directory in which to download
 #'   and save the file that comes from `url` and is also where the function
-#'   will look for `archive` or `targetFile`. NOTE (still experimental):
+#'   will look for `archive` or `targetFile`.
 #'   To prevent repeated downloads in different locations, the user can also set
 #'   `options("reproducible.destinationPathShared")` to one or more local file paths to
 #'   search for the file before attempting to download. Default for that option is
@@ -222,14 +236,13 @@ utils::globalVariables(c(
 #' @seealso [postProcessTo()], [downloadFile()], [extractFromArchive()],
 #'          [postProcess()].
 #' @examples
-#' \donttest{
 #' if (requireNamespace("terra", quietly = TRUE) &&
 #'   requireNamespace("withr", quietly = TRUE)) {
 #'   library(reproducible)
 #'   withr::local_dir(withr::local_tempdir())
 #'   # Make a dummy study area map -- user would supply this normally
 #'   coords <- structure(c(-122.9, -116.1, -99.2, -106, -122.9, 59.9, 65.7, 63.6, 54.8, 59.9),
-#'     .Dim = c(5L, 2L)
+#'     dim = c(5L, 2L)
 #'   )
 #'   studyArea <- terra::vect(coords, "polygons")
 #'   terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
@@ -254,78 +267,70 @@ utils::globalVariables(c(
 #'   ##########################################
 #'   # Remote file using `url`
 #'   ##########################################
-#'   if (internetExists()) {
+#'   if (identical(Sys.getenv("NOT_CRAN"), "true")) {
 #'     data.table::setDTthreads(2)
-#'     origDir <- getwd()
-#'     # download a zip file from internet, unzip all files, load as shapefile, Cache the call
-#'     # First time: don't know all files - prepInputs will guess, if download file is an archive,
-#'     #   then extract all files, then if there is a .shp, it will load with sf::st_read
-#'     dPath <- file.path(tempdir(), "ecozones")
-#'     shpUrl <- "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip"
+#'     # download a zip file from internet, unzip all files, load as shapefile
+#'     # Don't know all the files -- prepInputs will guess: if the downloaded file is an
+#'     #   archive, extract all files, then if there is a .shp, load it with sf::st_read
+#'     dPath <- file.path(tempdir2(), "ecozones")
+#'     shpUrl <- paste0(
+#'       "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/",
+#'       "ecozone_shp.zip"
+#'     )
 #'
-#'     # Wrapped in a try because this particular url can be flaky
-#'     shpEcozone <- try(prepInputs(
+#'     # Wrapped in a try because this needs internet
+#'     shpEcozone <- try(prepInputs(destinationPath = dPath, url = shpUrl))
+#'
+#'     ##########################################
+#'     # Local archive -- the same file, shipped with the package
+#'     ##########################################
+#'     # The remaining examples use the copy in `inst/ex`, so they need no internet
+#'     dPath <- file.path(tempdir2(), "ecozonesLocal")
+#'     checkPath(dPath, create = TRUE)
+#'     file.copy(system.file("ex/ecozone_shp.zip", package = "reproducible"), dPath)
+#'
+#'     shpEcozone <- prepInputs(destinationPath = dPath, archive = "ecozone_shp.zip")
+#'
+#'     # Robust to partial file deletions: the missing files are re-extracted
+#'     unlink(dir(file.path(dPath, "Ecozones"), full.names = TRUE)[1:2])
+#'     shpEcozone <- prepInputs(destinationPath = dPath, archive = "ecozone_shp.zip")
+#'
+#'     # Once this is done, can be more precise in operational code:
+#'     #  specify targetFile, alsoExtract, and fun, wrap with Cache
+#'     ecozoneFilename <- file.path(dPath, "Ecozones", "ecozones.shp")
+#'     # Note, you don't need to "alsoExtract" the archive... if the archive is not there, but the
+#'     #   targetFile is there, it will not re-extract the archive.
+#'     ecozoneFiles <- c("ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx")
+#'     shpEcozone <- prepInputs(
+#'       targetFile = ecozoneFilename,
+#'       archive = "ecozone_shp.zip",
+#'       fun = "terra::vect",
+#'       alsoExtract = ecozoneFiles,
+#'       destinationPath = dPath
+#'     )
+#'
+#'     # Add a study area to Crop and Mask to
+#'     # Create a "study area"
+#'     coords <- structure(c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
+#'       dim = c(5L, 2L)
+#'     )
+#'     studyArea <- terra::vect(coords, "polygons")
+#'     terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
+#'
+#'     shpEcozoneSm <- Cache(prepInputs,
+#'       archive = "ecozone_shp.zip",
+#'       targetFile = reproducible::asPath(ecozoneFilename),
+#'       alsoExtract = reproducible::asPath(ecozoneFiles),
+#'       studyArea = studyArea,
+#'       fun = "terra::vect",
 #'       destinationPath = dPath,
-#'       url = shpUrl
-#'     ))
-#'     if (!is(shpEcozone, "try-error")) {
-#'       # Robust to partial file deletions:
-#'       unlink(dir(dPath, full.names = TRUE)[1:3])
-#'       shpEcozone <- prepInputs(
-#'         destinationPath = dPath,
-#'         url = shpUrl
-#'       )
-#'       unlink(dPath, recursive = TRUE)
+#'       writeTo = "EcozoneFile.shp"
+#'     ) # passed to determineFilename
 #'
-#'       # Once this is done, can be more precise in operational code:
-#'       #  specify targetFile, alsoExtract, and fun, wrap with Cache
-#'       ecozoneFilename <- file.path(dPath, "ecozones.shp")
-#'       ecozoneFiles <- c(
-#'         "ecozones.dbf", "ecozones.prj",
-#'         "ecozones.sbn", "ecozones.sbx", "ecozones.shp", "ecozones.shx"
-#'       )
-#'       shpEcozone <- prepInputs(
-#'         targetFile = ecozoneFilename,
-#'         url = shpUrl,
-#'         fun = "terra::vect",
-#'         alsoExtract = ecozoneFiles,
-#'         destinationPath = dPath
-#'       )
-#'       unlink(dPath, recursive = TRUE)
-#'
-#'       # Add a study area to Crop and Mask to
-#'       # Create a "study area"
-#'       coords <- structure(c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
-#'         .Dim = c(5L, 2L)
-#'       )
-#'       studyArea <- terra::vect(coords, "polygons")
-#'       terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
-#'
-#'       #  specify targetFile, alsoExtract, and fun, wrap with Cache
-#'       ecozoneFilename <- file.path(dPath, "ecozones.shp")
-#'       # Note, you don't need to "alsoExtract" the archive... if the archive is not there, but the
-#'       #   targetFile is there, it will not redownload the archive.
-#'       ecozoneFiles <- c(
-#'         "ecozones.dbf", "ecozones.prj",
-#'         "ecozones.sbn", "ecozones.sbx", "ecozones.shp", "ecozones.shx"
-#'       )
-#'       shpEcozoneSm <- Cache(prepInputs,
-#'         url = shpUrl,
-#'         targetFile = reproducible::asPath(ecozoneFilename),
-#'         alsoExtract = reproducible::asPath(ecozoneFiles),
-#'         studyArea = studyArea,
-#'         fun = "terra::vect",
-#'         destinationPath = dPath,
-#'         writeTo = "EcozoneFile.shp"
-#'       ) # passed to determineFilename
-#'
-#'       terra::plot(shpEcozone[, 1])
-#'       terra::plot(shpEcozoneSm[, 1], add = TRUE, col = "red")
-#'       unlink(dPath)
-#'     }
+#'     terra::plot(shpEcozone[, 1])
+#'     terra::plot(shpEcozoneSm[, 1], add = TRUE, col = "red")
 #'   }
 #'   withr::deferred_run()
-#' }
 #' }
 #'
 #' ## Using quoted dlFun and fun -- this is not intended to be run but used as a template
@@ -351,6 +356,14 @@ prepInputs <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtrac
                        verbose = getOption("reproducible.verbose", 1),
                        ...) {
   .callingEnv <- parent.frame()
+  ## Fire the URL-log hook here so we catch every prepInputs access including
+  ## the COG fast-path (which bypasses preProcess). preProcess's own hook is
+  ## gated on missing(.tempPath) so it only fires for direct preProcess calls.
+  .logUrlAccess("prepInputs", url = url,
+                targetFile = targetFile,
+                archive = archive,
+                alsoExtract = alsoExtract,
+                destinationPath = destinationPath)
   messagePreProcess("Running ", .messageFunctionFn("prepInputs"), verbose = verbose, verboseLevel = 0)
   .message$IndentUpdate()
   stStart <- Sys.time()
@@ -372,6 +385,12 @@ prepInputs <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtrac
     funCaptured <- fun
   if (is.character(url) && length(url) == 0L) url <- NULL
   prepInputsAssertions(environment())
+
+  # Apply the `reproducible.urlRemap` hook BEFORE the COG fast-path. This lets a
+  # Google Drive URL (resolved to its filename via drive_get) be redirected to a
+  # Range-capable mirror, so the COG path can do partial `/vsicurl/` reads of
+  # just the `to`/`cropTo` window. With no remap set this is a no-op.
+  url <- .remapUrlEarly(url, verbose = verbose, ...)
 
   runNormalPreProcess <- TRUE
 
@@ -727,10 +746,21 @@ extractFromArchive <- function(archive,
 #' @param filesExtracted A character vector of all files that have been extracted (e.g.,
 #'                       from an archive)
 #' @param destinationPath Full path of the directory where the target file should be
+#' @param messageGuessing Logical. If `TRUE` (the default, used when a load will
+#'   follow, e.g. from `prepInputs`), emit the messages about the guessed
+#'   `targetFile`/`fun` (e.g. "targetFile was not specified", "Picking the last
+#'   one"). A direct `preProcess()` call sets this to `FALSE` because it never
+#'   loads the object, so those messages would be misleading; the guessing
+#'   itself (and the returned values) is unchanged.
 #' @keywords internal
 .guessAtTargetAndFun <- function(targetFilePath,
                                  destinationPath = getOption("reproducible.destinationPath", "."),
-                                 filesExtracted, fun = NULL, verbose = getOption("reproducible.verbose", 1)) {
+                                 filesExtracted, fun = NULL, verbose = getOption("reproducible.verbose", 1),
+                                 messageGuessing = TRUE) {
+  # `messageGuessing = FALSE` keeps the target/fun guessing (the result still
+  # needs a targetFile + fun) but suppresses the user-facing messages about it.
+  # This is used by direct preProcess() calls, which never load the object, so
+  # "targetFile was not specified", "Picking the last one", etc. are misleading.
   # fun = NA means "don't load anything" — skip all guessing and messaging.
   # Guard is.na() with is.atomic + length-1 so a user-supplied language object
   # (e.g. `fun = sf::st_read(targetFile)`) doesn't trip "is.na() applied to
@@ -823,7 +853,8 @@ extractFromArchive <- function(archive,
           paste(possibleFiles, collapse = "\n")
         )
       }
-      messagePreProcess(c("targetFile was not specified.", secondPartOfMess), verbose = verbose)
+      if (messageGuessing)
+        messagePreProcess(c("targetFile was not specified.", secondPartOfMess), verbose = verbose)
 
       targetFilePath <- if (is.null(fun)) {
         NULL
@@ -839,15 +870,17 @@ extractFromArchive <- function(archive,
         }
       }
       if (length(targetFilePath) > 1) {
-        messagePreProcess("More than one possible files to load:\n", verbose = verbose)
-        if (length(targetFilePath) > 100) {
-          filesForMess <- data.table(Extracted = targetFilePath)
-          messageDF(filesForMess, indent = .message$PreProcessIndent, verbose = verbose)
-        } else {
-          filesForMess <- paste(targetFilePath, collapse = "\n")
-          messagePreProcess(filesForMess)
+        if (messageGuessing) {
+          messagePreProcess("More than one possible files to load:\n", verbose = verbose)
+          if (length(targetFilePath) > 100) {
+            filesForMess <- data.table(Extracted = targetFilePath)
+            messageDF(filesForMess, indent = .message$PreProcessIndent, verbose = verbose)
+          } else {
+            filesForMess <- paste(targetFilePath, collapse = "\n")
+            messagePreProcess(filesForMess)
+          }
+          messagePreProcess("Picking the last one. If not correct, specify a targetFile.", verbose = verbose)
         }
-        messagePreProcess("Picking the last one. If not correct, specify a targetFile.", verbose = verbose)
         targetFilePath <- targetFilePath[length(targetFilePath)]
       }
     }
@@ -1398,7 +1431,13 @@ appendChecksumsTable <- function(checkSumFilePath, filesToChecksum,
   } else {
     ""
   }
-  if (!(isWindows() && !isMac())) { ## TODO: macOS ?? #266
+  ## `apt` is Debian/Ubuntu, i.e. Linux-only, so this is guarded on isLinux().
+  ## It was `!(isWindows() && !isMac())`, which by De Morgan is `!isWindows() ||
+  ## isMac()` -- that admits macOS, where system("apt ...", intern = TRUE) errors
+  ## with "error in running command". Nothing had ever called this function on
+  ## macOS, so it went unnoticed until a test did. (The old `## TODO: macOS ??
+  ## #266` marker sat on this very line.)
+  if (isLinux()) {
     if (grepl("7z", extractSystemCallPath)) {
       SevenZrarExists <- system("apt -qq list p7zip-rar", intern = TRUE, ignore.stderr = TRUE)
       SevenZrarExists <- grepl(SevenZrarExists, pattern = "installed")
@@ -1424,14 +1463,18 @@ appendChecksumsTable <- function(checkSumFilePath, filesToChecksum,
                                             all.files = TRUE,
                                             full.names = TRUE
         )
-        if (extractSystemCallPath == "" || length(extractSystemCallPath) == 0) {
+        ## length(), THEN the value: list.files() can return several matches
+        ## (a real Windows runner has both 7z.exe and unrar.exe under Program
+        ## Files), and `x == ""` on a length-2 vector makes `||` error with
+        ## "'length = 2' in coercion to 'logical(1)'" on R >= 4.3.
+        if (length(extractSystemCallPath) == 0 || !nzchar(extractSystemCallPath[1])) {
           extractSystemCallPath <- list.files(dirname(Sys.getenv("SystemRoot")),
                                               pattern = "unrar.exe|7z.exe",
                                               recursive = TRUE,
                                               all.files = TRUE,
                                               full.names = TRUE
           )
-          if (extractSystemCallPath == "" || length(extractSystemCallPath) == 0) {
+          if (length(extractSystemCallPath) == 0 || !nzchar(extractSystemCallPath[1])) {
             extractSystemCallPath <- NULL
             messagePreProcess(missingUnrarMess, verbose = verbose)
           } else {
@@ -1624,7 +1667,10 @@ process <- function(out, funCaptured,
         ## Don't cache the reading of a raster
         ## -- normal reading of raster on disk is fast b/c only reads metadata
         outProcess <- try(do.call(theFun, append(list(asPath(out$targetFilePath)), args)))
-        if (is(outProcess, "try-error")) browser()
+        if (is(outProcess, "try-error")) {
+          stop("Failed to read ", out$targetFilePath, " with the supplied function: ",
+               attr(outProcess, "condition")$message)
+        }
       } else {
         if (identical(theFun, base::load)) {
           if (is.null(args$envir)) {

@@ -1,3 +1,136 @@
+# reproducible 3.2.0
+
+## CRAN policy compliance
+
+* **Tests using Internet resources now fail gracefully on CRAN**, per CRAN policy
+  — this is the issue that led to the package being archived. When a download
+  terminally fails or a downloaded file no longer matches its checksum, and the
+  code is running inside a test on CRAN (`testthat::is_testing()` and
+  `NOT_CRAN != "true"`), the test is `skip()`-ped rather than erroring. Where
+  `NOT_CRAN == "true"` (local, CI) failures still error, so regressions are not
+  masked; outside tests, behaviour is unchanged.
+* Test fixtures previously downloaded from a third-party personal repository —
+  the source whose intermittent unavailability triggered the check failure — are
+  now release assets on `PredictiveEcology/reproducible`.
+* **Every example now runs during `R CMD check`.** All `\dontrun{}` and
+  `\donttest{}` wrappers have been removed, so no example is exempt from being
+  checked. Examples that reach a third-party server are instead gated on
+  `NOT_CRAN`, keeping CRAN's machines off remote resources while local and CI
+  runs still exercise them. The `prepInputs()` example now uses a 15 kB
+  ecozones archive shipped in `inst/ex` (and mirrored as a release asset)
+  rather than repeatedly downloading a 1.44 MB file from a federal server;
+  `prepInputs` went from 7.1 s to 0.07 s and no example exceeds CRAN's 5 s
+  threshold (#437).
+
+## new features
+
+* **URL logging.** `prepInputs()`/`preProcess()` record every file and web
+  access; view with `prepInputsLog()`/`getUrlLog()`. Includes `targetFile`,
+  `archive` and `alsoExtract` columns, per-`Cache` url frames, and cache-hit
+  replay. On by default; `options(reproducible.urlLog = FALSE)` disables.
+* **Faster, more robust downloads.** Parallel ranged downloads with per-part
+  retry; progress, elapsed time and ETA shown in non-interactive/logged
+  sessions; `reproducible.timeout` default raised to 12000.
+* **Download mirrors** via `reproducible.urlRemap`, accepting a manifest
+  `data.frame` or CSV path, with optional `id` (Google Drive) and `type` columns.
+* **Google Drive without authentication** for files and folders shared "anyone
+  with the link"; `showSimilar` is now cloud-aware under `useCloud`.
+* **`reproducible.digestVersion`** selects the hashing scheme; version 4 (the
+  new default) makes `sf`/`SpatVector` digests platform-stable and realizes
+  deferred-string ALTREP vectors before hashing.
+* **Cloud-optimized GeoTiff fast path** (`prepInputsCOG()`): reads only the
+  spatial window of interest via `/vsicurl/`, with terra's native progress bar.
+* New diagnostics: `reproducible.preDigestDump`, improved `showSimilar` output,
+  and a one-time hint pointing at `getUrlLog()`/`showCache()`.
+* `CacheGeo()` handles multiple overlapping (not just contained) domains.
+* User-visible functions now carry `lifecycle` badges.
+
+## behaviour changes
+
+* **Parallelism is now controlled by three options, one per resource** —
+  `reproducible.parallel.cores` (CPU-bound work, i.e. tiling),
+  `reproducible.parallel.download` (concurrent ranged download connections) and
+  `reproducible.parallel.upload` (concurrent Google Drive uploads). The network
+  options are deliberately no longer derived from the core count, and are not
+  capped by `mc.cores`; CPU work still is. `reproducible.parallel.streams` and
+  `reproducible.parallel.maxConnections` are deprecated but still honoured, with
+  the new options taking precedence when both are set.
+  `reproducible.parallel.cores = 1L` additionally disables the background
+  `showCache()` pre-warm fork, which costs one extra process.
+
+* **Five functions are no longer exported** — `internetExists()`,
+  `downloadFile()`, `loadFile()`, `checkAndMakeCloudFolderID()` and
+  `prepInputsCOG()`. All are implementation details with better-maintained
+  equivalents elsewhere (e.g. `curl::has_internet()`, `curl::curl_download()`)
+  or no use outside this package; they continue to work internally.
+* **`writeFuture()` is defunct**, and the `future`-backed background download
+  and cache-write paths are removed. Both were off by default and effectively
+  untested. `reproducible.futurePlan` is retained because downstream packages
+  set it, but has no effect as of 3.2.0.
+* `options("reproducible.gdalwarp")` is removed; it is no longer needed.
+* `options("reproducible.cachePath")` is no longer pre-set — it resolves lazily
+  on first use.
+* `postProcessTo()` is faster, uses less memory on large rasters, and keeps
+  categorical (factor) rasters categorical.
+
+## bug fixes
+
+* **Tiling no longer deadlocks after a `terra::writeRaster()`.** A default
+  `writeRaster()` allocates a GDAL thread pool of one thread per core that is
+  never released; forking such a process (as `prepInputs(numTiles = )` did via
+  `mclapply()`) left the children holding GDAL mutexes no surviving thread could
+  release, and they hung indefinitely. The trigger is the *child* asking GDAL
+  for a worker pool, not the parent having one, so writing the tiles with
+  `NUM_THREADS=1` is sufficient on its own — it holds regardless of what the
+  caller did beforehand, or which version of \pkg{terra} they run.
+* **A failed parallel worker no longer silently drops tiles or uploads.**
+  `mclapply()` marks every value a dead worker was given as failed, and those
+  results were not inspected — so a single failing worker quietly produced a
+  half-complete set (observed as 2 of 4 tiles reaching Google Drive). The failed
+  slice is now retried serially, and an error is raised if that also fails.
+* **The last large third-party download is gone from the tests.** `test-gis.R`
+  fetched a ~40 MB national fire-point archive from a federal server, on a URL
+  that has since been renamed upstream and now 404s. It is replaced by a 2.8 kB
+  25-point fixture shipped in `inst/ex` and hosted as a release asset.
+* **`prepInputs(numTiles = )` now works without geodata configured.** It builds
+  its tile grid from GADM boundaries, but called `geodata::gadm()` with no
+  `path`, which errors on any machine where `geodata::geodata_path()` has never
+  been set. The download location is now resolved explicitly, preferring
+  somewhere persistent: `geodata_path()`, then
+  `reproducible.destinationPathShared`, then `reproducible.inputPath` (under
+  `tempdir()`). If GADM cannot be retrieved at all, a **warning** now says so
+  and names the fixed extent used instead, rather than failing or silently
+  tiling the wrong area.
+* **Setting `mc.cores` no longer throttles downloads.** Concurrent connections
+  defaulted to `parallelly::availableCores() - 1`, and because `availableCores()`
+  honours `mc.cores`, capping CPU forking silently reduced downloads to a single
+  connection.
+
+* **Changing `options(reproducible.cacheSaveFormat)` no longer invalidates the
+  cache.** On the file-backed backend every entry was silently recomputed and
+  both old and new files left on disk; entries are now migrated to the new
+  format. Two related defects on the same path are also fixed (`loadFile()`
+  erroring with `object 'fe' not found` when given `format=`, and the
+  format-retry loop giving up after the first candidate).
+* **The background `showCache()` pre-warm fork is no longer leaked.** It is
+  spawned only when it will be consumed, and never under a DBI backend;
+  previously long sessions accumulated forks and OOM-killed CI runners. New
+  advanced option `reproducible.showCachePreWarm`.
+* **DBI backend:** tag values containing a single quote no longer break inserts;
+  `.addTagsRepo()`/`.updateTagsRepo()` accept a named list of connections; and
+  URL logging is no longer silently disabled under `useDBI(TRUE)`.
+* **Google Drive:** public files no longer trigger an interactive OAuth prompt;
+  authentication uses a verified fallback chain; failures report the actual
+  cause; and `Cache(useCloud = TRUE)` no longer pages the entire cloud-cache
+  folder. A best-effort cloud upload no longer aborts the run.
+* **File-backed objects** (e.g. `terra` `SpatRaster`) are restored portably
+  across machines via the new `reproducible.fileBackedAnchors`.
+* **Platform-specific:** `.archiveExtractBinary()` no longer invokes `apt` on
+  macOS, nor errors on Windows when more than one archive binary is installed.
+* Single-stream downloads no longer hang for certain servers; parallel ranged
+  downloads are used only where the server supports them.
+* Assorted message and reporting fixes in `messageColoured()`/`cliCol()`,
+  `getRelative()`, and direct `preProcess()` calls.
 # reproducible 3.1.1
 
 ## bug fixes

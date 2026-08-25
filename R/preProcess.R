@@ -135,6 +135,9 @@ preProcessParams <- function(n = NULL) {
 
 #' Download, checksum, extract files
 #'
+#' @description
+#' `r lifecycle::badge("stable")`
+#'
 #' This does downloading (via `downloadFile`), checksumming (`Checksums`),
 #' and extracting from archives (`extractFromArchive`), plus cleaning up of input
 #' arguments (e.g., paths, function names).
@@ -164,6 +167,20 @@ preProcessParams <- function(n = NULL) {
 #' @author Eliot McIntire
 #' @export
 #' @importFrom data.table fread setDT
+#'
+#' @examplesIf identical(Sys.getenv("NOT_CRAN"), "true")
+#' # preProcess() needs no url: a file already on disk is checksummed, placed in
+#' # destinationPath, and (with fun = NA) reported rather than loaded.
+#' dPath <- file.path(tempdir(), "preProcessExample")
+#' shp <- system.file("ex/luxSmall/luxSmall.shp", package = "reproducible")
+#'
+#' out <- preProcess(targetFile = shp, destinationPath = dPath, fun = NA)
+#' basename(out$targetFilePath)
+#'
+#' # A CHECKSUMS.txt is written, which is what makes a second call cheap.
+#' dir(dPath)
+#'
+#' unlink(dPath, recursive = TRUE)
 preProcess <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtract = NULL,
                        destinationPath = getOption("reproducible.destinationPath", "."),
                        fun = NULL, dlFun = NULL,
@@ -174,6 +191,22 @@ preProcess <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtrac
                        .tempPath, .callingEnv = parent.frame(),
                        ...) {
   st <- Sys.time()
+  ## A direct preProcess() call never loads the object into R (it only returns
+  ## file paths), so the target/fun *guessing* messages emitted in pp_finalize
+  ## ("targetFile was not specified", "Picking the last one", ...) are noise.
+  ## prepInputs always passes `.tempPath`, so a missing `.tempPath` is the
+  ## signal that no load will follow and those messages should be suppressed.
+  directCall <- missing(.tempPath)
+  ## URL-log hook fires only on direct preProcess() calls. When called from
+  ## prepInputs, the prepInputs head already logged (so the COG fast-path,
+  ## which bypasses preProcess, is still covered).
+  if (missing(.tempPath)) {
+    .logUrlAccess("preProcess", url = url,
+                  targetFile = targetFile,
+                  archive = archive,
+                  alsoExtract = alsoExtract,
+                  destinationPath = destinationPath)
+  }
   messagePreProcess("Running `preProcess`", verbose = verbose, verboseLevel = 0)
   .message$IndentUpdate()
   on.exit(.message$IndentRevert(), add = TRUE)
@@ -208,6 +241,10 @@ preProcess <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtrac
     dots = dots, quick = quick, overwrite = overwrite, purge = purge, verbose = verbose,
     .tempPath = .tempPath, .callingEnv = .callingEnv
   )
+  ## When TRUE, a load will follow (called from prepInputs), so pp_finalize is
+  ## allowed to emit the target/fun guessing messages; a direct preProcess()
+  ## call suppresses them.
+  ctx$loadWillFollow <- !directCall
 
   ctx <- pp_resolve_files(ctx)
   ctx <- pp_checksums_init(ctx)
@@ -258,7 +295,7 @@ preProcess <- function(targetFile = NULL, url = NULL, archive = NULL, alsoExtrac
     reproducible.inputPaths = NULL, successfulDir = NULL,
     successfulCheckSumFilePath = NULL,
     downloadResult = NULL, funChar = NULL,
-    skipDownload = FALSE, remoteMetadata = NULL,
+    skipDownload = FALSE, skipDownloadFile = NULL, remoteMetadata = NULL,
     hashVerified = character(),
     verboseCFS = verbose
   )
@@ -609,7 +646,8 @@ pp_remote_hash_check <- function(ctx) {
       "Skipping download; local file matches remote version (cached): ",
       .messageFunctionFn(basename(localFile)), verbose = ctx$verbose
     )
-    ctx$skipDownload <- TRUE
+    ctx$skipDownload     <- TRUE
+    ctx$skipDownloadFile <- localFile
     ctx$hashVerified <- unique(c(ctx$hashVerified, localFile))
     if (is.null(ctx$archive) && !is.null(.isArchive(localFile)))
       ctx$archive <- localFile
@@ -628,8 +666,12 @@ pp_remote_hash_check <- function(ctx) {
   # ------------------------------------------------------------------
   # Step 3: size fail-fast (negative-only)
   # ------------------------------------------------------------------
-  remoteSize <- suppressWarnings(as.numeric(remoteMetadata$fileSize))
-  localSize  <- file.size(localFile)
+  # `[1L]` collapses a NULL/empty fileSize (numeric(0), e.g. a remote that
+  # advertises no content-length) to NA_real_ rather than length-0; without
+  # this, `logical(0) && ...` coerces to NA and the `if` below errors with
+  # "missing value where TRUE/FALSE needed".
+  remoteSize <- suppressWarnings(as.numeric(remoteMetadata$fileSize))[1L]
+  localSize  <- file.size(localFile)[1L]
   if (!is.na(remoteSize) && !is.na(localSize) && remoteSize != localSize) {
     return(ctx)  # bytes definitely differ → let pp_download fetch
   }
@@ -656,7 +698,8 @@ pp_remote_hash_check <- function(ctx) {
         "Skipping download; local file matches remote version: ",
         .messageFunctionFn(basename(localFile)), verbose = ctx$verbose
       )
-      ctx$skipDownload   <- TRUE
+      ctx$skipDownload     <- TRUE
+      ctx$skipDownloadFile <- localFile
       ctx$remoteMetadata <- remoteMetadata
       ctx$hashVerified   <- unique(c(ctx$hashVerified, localFile))
       if (is.null(ctx$archive) && !is.null(.isArchive(localFile)))
@@ -709,7 +752,8 @@ pp_remote_hash_check <- function(ctx) {
     "Skipping download; local file matches remote version: ",
     .messageFunctionFn(basename(localFile)), verbose = ctx$verbose
   )
-  ctx$skipDownload   <- TRUE
+  ctx$skipDownload     <- TRUE
+  ctx$skipDownloadFile <- localFile
   ctx$remoteMetadata <- remoteMetadata
   ctx$hashVerified   <- unique(c(ctx$hashVerified, localFile))
   if (is.null(ctx$archive) && !is.null(.isArchive(localFile)))
@@ -728,8 +772,17 @@ pp_download <- function(ctx) {
   # .checkForSimilar / filesToChecksum logic below works unchanged.
   # ------------------------------------------------------------------
   if (isTRUE(ctx$skipDownload)) {
+    # When archive = NA (regular non-archive file), ctx$archive is NA — fall
+    # back to the verified local file path recorded by pp_remote_hash_check so
+    # downloaded carries the actual file, not NA. Without this, NA propagates
+    # into ctx$filesToChecksum and pollutes downstream checkSums lookups.
+    downloadedFile <- if (isTRUE(is.na(ctx$archive)) || is.null(ctx$archive)) {
+      if (!is.null(ctx$skipDownloadFile)) ctx$skipDownloadFile else ctx$archive
+    } else {
+      ctx$archive
+    }
     downloadFileResult <- list(
-      downloaded    = ctx$archive,
+      downloaded    = downloadedFile,
       archive       = ctx$archive,
       neededFiles   = ctx$neededFiles,
       checkSums     = ctx$checkSums,
@@ -1003,7 +1056,8 @@ pp_link_to_destination <- function(ctx) {
 pp_finalize <- function(ctx) {
   targetParams       <- .guessAtTargetAndFun(
     ctx$targetFilePath, ctx$destinationPath,
-    filesExtracted = ctx$filesExtr, ctx$fun, verbose = ctx$verbose
+    filesExtracted = ctx$filesExtr, ctx$fun, verbose = ctx$verbose,
+    messageGuessing = isTRUE(ctx$loadWillFollow)
   )
   ctx[["targetFile"]]     <- makeRelative(targetParams$targetFilePath, ctx$destinationPath)
   ctx$targetFilePath <- targetParams$targetFilePath
@@ -1060,7 +1114,7 @@ pp_finalize <- function(ctx) {
     }
   }
 
-  if (isTRUE(isDirectory(ctx$url, mustExist = FALSE)) && is.null(ctx[["targetFile"]])) {
+  if (isTRUE(isDirectory(ctx$url, mustExist = FALSE, probe = TRUE)) && is.null(ctx[["targetFile"]])) {
     messagePrepInputs(
       "url pointed to a directory, but no `targetFile` specified; using targetFilePath:\n",
       paste0(ctx$downloadResult$downloaded, collapse = "\n")
@@ -1175,6 +1229,10 @@ pp_finalize <- function(ctx) {
       possFun <- get0(fun, envir = envir)
       if (is.null(possFun)) {
         env <- .whereInStack(fun)
+        ## .whereInStack returns NULL when the symbol is nowhere on the stack;
+        ## get(envir = NULL) would report the environment, not the argument.
+        if (is.null(env))
+          stop(.message$stopFunNotResolved(fun), call. = FALSE)
         fun <- get(fun, envir = env)
       }
     }
@@ -1186,11 +1244,15 @@ pp_finalize <- function(ctx) {
         if (!is.function(fun)) {
           if (any(grepl("::", fun))) {
             fun2 <- strsplit(fun, "::")[[1]]
-            pkg <- fun2[1]
-            fun <- fun2[2]
-            fun <- getFromNamespace(fun, pkg)
+            ## `fun` itself is left alone so the error can quote what the
+            ## caller actually passed, not just the half after "::".
+            fun <- tryCatch(
+              getFromNamespace(fun2[2], fun2[1]),
+              error = function(e) stop(.message$stopFunNotResolved(fun), call. = FALSE))
           } else {
-            fun <- get(fun, envir)
+            fun <- tryCatch(
+              get(fun, envir),
+              error = function(e) stop(.message$stopFunNotResolved(fun), call. = FALSE))
           }
         }
       }
@@ -1204,7 +1266,7 @@ pp_finalize <- function(ctx) {
                          verbose = getOption("reproducible.verbose", 1), team_drive = NULL) {
   # if (is.null(targetFile)) {
   guessedFile <- if (!is.null(url)) {
-    if (isTRUE(isDirectory(url, FALSE))) {
+    if (isTRUE(isDirectory(url, FALSE, probe = TRUE, verbose = verbose))) {
       gf <- NULL
     } else {
       gf <- file.path(destinationPath, basename2(url))
@@ -1246,6 +1308,29 @@ isGoogleID <- function(url) {
 
 isGoogleDriveURL <- function(url) {
   grepl("drive.google.com", url)
+}
+
+# The *public* web-download form of a Google Drive URL, e.g.
+# `https://drive.google.com/uc?export=download&id=<ID>` or the endpoint it
+# redirects to, `https://drive.usercontent.google.com/download?id=<ID>...`.
+# When a user supplies this form they are signalling that the file is shared
+# "Anyone with the link"; such files can be fetched over plain HTTPS with no
+# googledrive token (see the no-auth bypass in `dlGoogle()`).
+isGoogleDownloadURL <- function(url) {
+  grepl("uc\\?export=download", url) |
+    grepl("drive\\.usercontent\\.google\\.com/download", url)
+}
+
+# Extract the file ID from any Google Drive URL form (`?id=`, `&id=`, `/d/<id>`)
+# without needing the googledrive package. Falls back to assuming `url` is
+# already a bare ID.
+.googleDriveId <- function(url) {
+  id <- regmatches(url, regexpr("(?<=[?&]id=)[A-Za-z0-9_-]+", url, perl = TRUE))
+  if (!length(id)) {
+    id <- regmatches(url, regexpr("(?<=/d/)[A-Za-z0-9_-]+", url, perl = TRUE))
+  }
+  if (!length(id)) id <- as.character(url)
+  id[[1]]
 }
 # COPIED FROM REQUIRE
 # urlExists <- function(url) {
@@ -1686,7 +1771,10 @@ linkOrCopy <- function(from, to, symlink = TRUE, overwrite = TRUE,
           toMess <- c(head(toCollapsed[!result], 24), "... (omitting many)", tail(toCollapsed[!result], 24))
         }
         result2 <- try(file.copy(from[!result], to[!result], overwrite = overwrite))
-        if (is(result2, "try-error")) browser()
+        if (is(result2, "try-error")) {
+          stop("Failed to copy file(s) to destination: ",
+               attr(result2, "condition")$message)
+        }
 
         toMessCollapsed <- paste(toMess, collapse = "\n")
         fromMessCollapsed <- paste(fromMess, collapse = "\n")

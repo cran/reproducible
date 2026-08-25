@@ -1,5 +1,6 @@
 #' Fast spatial subsetting of Cloud Optimized GeoTiff (COG) files
 #'
+#' @description
 #' An alternative fast-path inside [prepInputs()] for remote Cloud Optimized GeoTiffs.
 #' When a URL points to a COG and the user has specified a spatial subsetting argument
 #' (`to`, `cropTo`, or `maskTo`), this function reads only the spatial window of interest
@@ -21,7 +22,7 @@
 #'   pre-condition fails (not HTTP, no spatial arg, network error, empty window, etc.).
 #'
 #' @seealso [prepInputs()], [prepInputsWithTiles()]
-#' @export
+#' @keywords internal
 prepInputsCOG <- function(url,
                           verbose = getOption("reproducible.verbose", 1),
                           ...) {
@@ -77,9 +78,18 @@ prepInputsCOG <- function(url,
     return("NULL")
 
   # ---- Window-crop: GDAL fetches only tile blocks intersecting to_ext ------
+  # The /vsicurl/ windowed read can take minutes with no feedback. Writing the
+  # crop to a temp file routes it through terra's block loop (one block per
+  # source tile-row), which surfaces terra's native progress bar as the remote
+  # tiles are fetched -- mirroring the download progress users see on the
+  # non-COG path. Enable the bar only when verbose > 0; a very high `progress`
+  # threshold suppresses it otherwise. Save/restore the global terra option.
+  oldProgress <- terra::terraOptions(print = FALSE)$progress
+  on.exit(try(terra::terraOptions(progress = oldProgress), silent = TRUE), add = TRUE)
+  terra::terraOptions(progress = if (isTRUE(verbose > 0)) 1L else .Machine$integer.max)
   r_windowed <- tryCatch({
     terra::window(r_meta) <- to_ext
-    terra::crop(r_meta, to_ext)
+    terra::crop(r_meta, to_ext, filename = tempfile(fileext = ".tif"), overwrite = TRUE)
   }, error = function(e) NULL)
 
   if (is.null(r_windowed) || terra::ncell(r_windowed) == 0L)

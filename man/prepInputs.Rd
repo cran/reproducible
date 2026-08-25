@@ -47,22 +47,39 @@ then it will \emph{not} attempt to see it as an archive, even if it has archive-
 file extension (e.g., \code{.zip}). This may be useful when an R function
 is expecting an archive directly.}
 
-\item{alsoExtract}{Optional character string naming files other than
-\code{targetFile} that must be extracted from the \code{archive}. If
-\code{NULL}, the default, then it will extract all files. Other options:
-\code{"similar"} will extract all files with the same filename without
-file extension as \code{targetFile}. \code{NA} will extract nothing other
-than \code{targetFile}. A character string of specific file names will cause
-only those to be extracted. Each element may also be a regular expression:
-if an element does not match any archive member literally (by relative path
-or basename), it is passed to \code{grep()} against the archive's file list and
-all matching members are extracted. For example,
+\item{alsoExtract}{Which files to fetch or extract in addition to
+\code{targetFile}. Spatial data rarely arrives as one file -- a shapefile is
+five or six, and a raster often has a \code{.aux.xml}, \code{.ovr} or \code{.tfw}
+alongside carrying its attribute table, overviews or georeferencing --
+so this controls how much of that company comes along.
+
+The default depends on where the files are coming from, because
+"everything" only means something when a container bounds it:
+
+\tabular{lll}{
+\strong{\code{alsoExtract}} \tab \strong{from an \code{archive}} \tab \strong{from a \code{url}} \cr
+\code{NULL} (default) \tab every file in the archive \tab as for \code{"similar"} \cr
+\code{"similar"} \tab files sharing \code{targetFile}'s name without its extension
+\tab same, discovered by listing the remote directory \cr
+\code{NA} or \code{"none"} \tab \code{targetFile} only \tab \code{targetFile} only \cr
+a character vector \tab those files only \tab those files only \cr
+}
+
+An archive bounds what "all files" can mean, so \code{NULL} extracts all of it.
+A \code{url} has no such bound -- the server may hold thousands of unrelated
+files -- so \code{NULL} there means \code{targetFile} and its companions, never the
+whole remote directory.
+
+Each element of a character vector may also be a regular expression: if an
+element does not match any archive member literally (by relative path or
+basename), it is passed to \code{grep()} against the archive's file list and all
+matching members are extracted. For example,
 \code{alsoExtract = "CMD_sm|CMD_sp"} extracts every file whose name contains
 \code{CMD_sm} or \code{CMD_sp}. See table in \code{\link[=preProcess]{preProcess()}}.}
 
 \item{destinationPath}{Character string of a directory in which to download
 and save the file that comes from \code{url} and is also where the function
-will look for \code{archive} or \code{targetFile}. NOTE (still experimental):
+will look for \code{archive} or \code{targetFile}.
 To prevent repeated downloads in different locations, the user can also set
 \code{options("reproducible.destinationPathShared")} to one or more local file paths to
 search for the file before attempting to download. Default for that option is
@@ -123,9 +140,8 @@ if it is a GIS object, it may have been cropped, reprojected, "fixed", masked, a
 written to disk.
 }
 \description{
-\if{html}{\figure{lifecycle-maturing.svg}{options: alt="maturing"}}
-}
-\details{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#stable}{\figure{lifecycle-stable.svg}{options: alt='[Stable]'}}}{\strong{[Stable]}}
+
 This function can be used to prepare R objects from remote or local data sources.
 The object of this function is to provide a reproducible version of
 a series of commonly used steps for getting, loading, and processing data.
@@ -135,9 +151,6 @@ objects, this is crop, reproject, mask/intersect).
 To trigger the first stage, provide \code{url} or \code{archive}.
 To trigger the second stage, provide \code{studyArea} or \code{rasterToMatch}.
 See examples.
-}
-\note{
-This function is still experimental: use with caution.
 }
 \section{Stage 1 - Getting data}{
 
@@ -174,8 +187,6 @@ using \code{buffer(..., width = 0)};
 NOTE: checksumming does not occur during the post-processing stage, as
 there are no file downloads. To achieve fast results, wrap
 \code{prepInputs} with \code{Cache}.
-
-NOTE: \code{sf} objects are still very experimental.
 
 \subsection{postProcessing of \verb{Spat*}, \code{sf}, \verb{Raster*} and \verb{Spatial*} objects:}{
 
@@ -243,14 +254,13 @@ If the \code{CHECKSUMS.txt} is not correct, use this argument to remove it.
 }
 
 \examples{
-\donttest{
 if (requireNamespace("terra", quietly = TRUE) &&
   requireNamespace("withr", quietly = TRUE)) {
   library(reproducible)
   withr::local_dir(withr::local_tempdir())
   # Make a dummy study area map -- user would supply this normally
   coords <- structure(c(-122.9, -116.1, -99.2, -106, -122.9, 59.9, 65.7, 63.6, 54.8, 59.9),
-    .Dim = c(5L, 2L)
+    dim = c(5L, 2L)
   )
   studyArea <- terra::vect(coords, "polygons")
   terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
@@ -275,78 +285,70 @@ if (requireNamespace("terra", quietly = TRUE) &&
   ##########################################
   # Remote file using `url`
   ##########################################
-  if (internetExists()) {
+  if (identical(Sys.getenv("NOT_CRAN"), "true")) {
     data.table::setDTthreads(2)
-    origDir <- getwd()
-    # download a zip file from internet, unzip all files, load as shapefile, Cache the call
-    # First time: don't know all files - prepInputs will guess, if download file is an archive,
-    #   then extract all files, then if there is a .shp, it will load with sf::st_read
-    dPath <- file.path(tempdir(), "ecozones")
-    shpUrl <- "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip"
+    # download a zip file from internet, unzip all files, load as shapefile
+    # Don't know all the files -- prepInputs will guess: if the downloaded file is an
+    #   archive, extract all files, then if there is a .shp, load it with sf::st_read
+    dPath <- file.path(tempdir2(), "ecozones")
+    shpUrl <- paste0(
+      "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/",
+      "ecozone_shp.zip"
+    )
 
-    # Wrapped in a try because this particular url can be flaky
-    shpEcozone <- try(prepInputs(
+    # Wrapped in a try because this needs internet
+    shpEcozone <- try(prepInputs(destinationPath = dPath, url = shpUrl))
+
+    ##########################################
+    # Local archive -- the same file, shipped with the package
+    ##########################################
+    # The remaining examples use the copy in `inst/ex`, so they need no internet
+    dPath <- file.path(tempdir2(), "ecozonesLocal")
+    checkPath(dPath, create = TRUE)
+    file.copy(system.file("ex/ecozone_shp.zip", package = "reproducible"), dPath)
+
+    shpEcozone <- prepInputs(destinationPath = dPath, archive = "ecozone_shp.zip")
+
+    # Robust to partial file deletions: the missing files are re-extracted
+    unlink(dir(file.path(dPath, "Ecozones"), full.names = TRUE)[1:2])
+    shpEcozone <- prepInputs(destinationPath = dPath, archive = "ecozone_shp.zip")
+
+    # Once this is done, can be more precise in operational code:
+    #  specify targetFile, alsoExtract, and fun, wrap with Cache
+    ecozoneFilename <- file.path(dPath, "Ecozones", "ecozones.shp")
+    # Note, you don't need to "alsoExtract" the archive... if the archive is not there, but the
+    #   targetFile is there, it will not re-extract the archive.
+    ecozoneFiles <- c("ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx")
+    shpEcozone <- prepInputs(
+      targetFile = ecozoneFilename,
+      archive = "ecozone_shp.zip",
+      fun = "terra::vect",
+      alsoExtract = ecozoneFiles,
+      destinationPath = dPath
+    )
+
+    # Add a study area to Crop and Mask to
+    # Create a "study area"
+    coords <- structure(c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
+      dim = c(5L, 2L)
+    )
+    studyArea <- terra::vect(coords, "polygons")
+    terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
+
+    shpEcozoneSm <- Cache(prepInputs,
+      archive = "ecozone_shp.zip",
+      targetFile = reproducible::asPath(ecozoneFilename),
+      alsoExtract = reproducible::asPath(ecozoneFiles),
+      studyArea = studyArea,
+      fun = "terra::vect",
       destinationPath = dPath,
-      url = shpUrl
-    ))
-    if (!is(shpEcozone, "try-error")) {
-      # Robust to partial file deletions:
-      unlink(dir(dPath, full.names = TRUE)[1:3])
-      shpEcozone <- prepInputs(
-        destinationPath = dPath,
-        url = shpUrl
-      )
-      unlink(dPath, recursive = TRUE)
+      writeTo = "EcozoneFile.shp"
+    ) # passed to determineFilename
 
-      # Once this is done, can be more precise in operational code:
-      #  specify targetFile, alsoExtract, and fun, wrap with Cache
-      ecozoneFilename <- file.path(dPath, "ecozones.shp")
-      ecozoneFiles <- c(
-        "ecozones.dbf", "ecozones.prj",
-        "ecozones.sbn", "ecozones.sbx", "ecozones.shp", "ecozones.shx"
-      )
-      shpEcozone <- prepInputs(
-        targetFile = ecozoneFilename,
-        url = shpUrl,
-        fun = "terra::vect",
-        alsoExtract = ecozoneFiles,
-        destinationPath = dPath
-      )
-      unlink(dPath, recursive = TRUE)
-
-      # Add a study area to Crop and Mask to
-      # Create a "study area"
-      coords <- structure(c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
-        .Dim = c(5L, 2L)
-      )
-      studyArea <- terra::vect(coords, "polygons")
-      terra::crs(studyArea) <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
-
-      #  specify targetFile, alsoExtract, and fun, wrap with Cache
-      ecozoneFilename <- file.path(dPath, "ecozones.shp")
-      # Note, you don't need to "alsoExtract" the archive... if the archive is not there, but the
-      #   targetFile is there, it will not redownload the archive.
-      ecozoneFiles <- c(
-        "ecozones.dbf", "ecozones.prj",
-        "ecozones.sbn", "ecozones.sbx", "ecozones.shp", "ecozones.shx"
-      )
-      shpEcozoneSm <- Cache(prepInputs,
-        url = shpUrl,
-        targetFile = reproducible::asPath(ecozoneFilename),
-        alsoExtract = reproducible::asPath(ecozoneFiles),
-        studyArea = studyArea,
-        fun = "terra::vect",
-        destinationPath = dPath,
-        writeTo = "EcozoneFile.shp"
-      ) # passed to determineFilename
-
-      terra::plot(shpEcozone[, 1])
-      terra::plot(shpEcozoneSm[, 1], add = TRUE, col = "red")
-      unlink(dPath)
-    }
+    terra::plot(shpEcozone[, 1])
+    terra::plot(shpEcozoneSm[, 1], add = TRUE, col = "red")
   }
   withr::deferred_run()
-}
 }
 
 ## Using quoted dlFun and fun -- this is not intended to be run but used as a template

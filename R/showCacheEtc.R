@@ -130,8 +130,13 @@ setMethod(
         messageCache("x not specified, but cachePath is; using ", list(...)$cachePath, verbose = verbose)
         list(...)$cachePath
       } else {
-        messageCache("x not specified; using ", getOption("reproducible.cachePath")[1], verbose = verbose)
-        x <- getOption("reproducible.cachePath")[1]
+        # Resolve via .checkCacheRepo: honours getOption("reproducible.cachePath")
+        # if set; otherwise falls back to .reproducibleTempCacheDir() and
+        # persists that into the option for the rest of the session (lazy
+        # first-use default; see reproducibleOptions()).
+        # `[1]` preserves the pre-existing single-repo selection when the
+        # user has set the option to a multi-repo vector.
+        .checkCacheRepo(NULL, create = TRUE, verbose = verbose)[1]
       }
     }
 
@@ -413,8 +418,9 @@ setMethod(
                         drv, conn, ...) {
     # browser(expr = exists("rrrr"))
     if (missing(x)) {
-      messageCache("x not specified; using ", getOption("reproducible.cachePath")[1], verbose = verbose)
-      x <- getOption("reproducible.cachePath")[1]
+      # Lazy first-use default: see reproducibleOptions() and .checkCacheRepo.
+      # `[1]` preserves the pre-existing single-repo selection.
+      x <- .checkCacheRepo(NULL, create = TRUE, verbose = verbose)[1]
     }
     # browser(expr = exists("jjjj"))
     # if (useDBI()) {
@@ -435,19 +441,6 @@ setMethod(
     # }
 
     # not seeing userTags
-    # Clear the futures that are resolved
-    .onLinux <- .Platform$OS.type == "unix" && unname(Sys.info()["sysname"]) == "Linux" &&
-      !isFALSE(getOption("reproducible.futurePlan"))
-    if (.onLinux) {
-      if (exists("futureEnv", envir = .reproEnv)) {
-        hasFuture <- .requireNamespace("future",
-                                       messageStart = "To use reproducible.futurePlan, "
-        )
-        if (hasFuture) {
-          checkFutures(verbose)
-        }
-      }
-    }
 
     if (!useDBI()) {
       pkgEnv <- memoiseEnv(cachePath = x)
@@ -732,8 +725,9 @@ setMethod(
                         verbose = getOption("reproducible.verbose"),
                         ...) {
     if (missing(x)) {
-      messageCache("x not specified; using ", getOption("reproducible.cachePath")[1], verbose = verbose)
-      x <- getOption("reproducible.cachePath")[1]
+      # Lazy first-use default: see reproducibleOptions() and .checkCacheRepo.
+      # `[1]` preserves the pre-existing single-repo selection.
+      x <- .checkCacheRepo(NULL, create = TRUE, verbose = verbose)[1]
     }
     args <- append(list(x = x, after = after, before = before, userTags = userTags),
                    modifyList(list(...), list(verbose = FALSE)))
@@ -757,7 +751,6 @@ setMethod(
 
 #' Merge two cache repositories together
 #'
-#' \if{html}{\figure{lifecycle-experimental.svg}{options: alt="experimental"}}
 #'
 #' All the `cacheFrom` artifacts will be put into `cacheTo`
 #' repository. All `userTags` will be copied verbatim, including
@@ -854,37 +847,6 @@ setMethod(
 
 #' @keywords internal
 #' @inheritParams Cache
-checkFutures <- function(verbose = getOption("reproducible.verbose")) {
-  # This takes a long time -- can't use it if
-  resol1 <- FALSE
-  count <- 0
-  lsFutureEnv <- ls(.reproEnv$futureEnv)
-
-  anyFutureWrite <- length(lsFutureEnv)
-
-  if (anyFutureWrite > 0) {
-    # objsInReproEnv <- ls(.reproEnv)
-    # objsInReproEnv <- grep("^future|cloudCheckSums", objsInReproEnv, value = TRUE)
-    while (any(!resol1)) {
-      count <- count + 1
-      # numSleeps <<- numSleeps+1
-      if (count > 1) {
-        Sys.sleep(0.001)
-        if (count > 1e3) {
-          messageCache("Future is not resolved after 1 second of waiting. Allowing to proceed.",
-                       verbose = verbose
-          )
-          break
-        }
-      }
-      resol <- future::resolved(.reproEnv$futureEnv)
-      resol1 <- resol[!startsWith(names(resol), "cloudCheckSums")]
-    }
-    if (length(resol) > 0) {
-      .reproEnv$futureEnv[[lsFutureEnv]] <- NULL
-    }
-  }
-}
 
 useDBI <- function(set = NULL, verbose = getOption("reproducible.verbose"), default = TRUE) {
   canSwitch <- TRUE
@@ -966,7 +928,36 @@ isTRUEorForce <- function(cond) {
 
 showCacheFast <- function(cacheId, cachePath = getOption("reproducible.cachePath"),
                           dtFile, strict = TRUE, # cacheSaveFormat = getOption("reproducible.cacheSaveFormat"),
-                          drv, conn, verbose = getOption("reproducible.verbose")) {
+                          drv = getDrv(getOption("reproducible.drv", NULL)),
+                          conn = getOption("reproducible.conn", NULL),
+                          verbose = getOption("reproducible.verbose")) {
+
+  ## DBI backend: answer from a targeted single-cacheId query. The per-cacheId
+  ## metadata file this function normally reads is only written by the
+  ## file-backed backend, so without this branch a DBI cache fell through to
+  ## `showCache(userTags = cacheId)` below -- which reads the whole table and
+  ## filters in R, on a path that runs on every prepInputs cache hit.
+  if (useDBI()) {
+    if (is.list(conn)) conn <- conn[[cachePath]]
+    tbl <- CacheDBTableName(cachePath, drv = drv)
+    ## The caller's `conn` does not necessarily belong to `cachePath`: with
+    ## several cachePaths, Cache() hands us the connection for whichever repo it
+    ## was working in, while callers such as .maybeRecordUrlForCache() pass
+    ## cachePaths[[1]]. Only use it when it actually holds this repo's table;
+    ## otherwise open (and close) our own for `cachePath`.
+    ## NB: deliberately NOT CacheIsACache() -- that repairs as well as checks,
+    ## and on a table/cachePath mismatch it calls movedCache(), which would
+    ## ALTER TABLE ... RENAME the *other* repo's table.
+    if (is.null(conn) || !isTRUE(tbl %in% DBI::dbListTables(conn))) {
+      conn <- dbConnectAll(drv, cachePath = cachePath, create = FALSE)
+      if (is.null(conn)) return(.emptyCacheTable)
+      on.exit(DBI::dbDisconnect(conn), add = TRUE)
+      if (!isTRUE(tbl %in% DBI::dbListTables(conn))) return(.emptyCacheTable)
+    }
+    sc <- getHashFromDB(tries = 1, conn = conn, drv = drv, repo = cachePath,
+                        dbTabNam = tbl, outputHash = cacheId)
+    return(sc[])
+  }
 
   if (missing(dtFile)) {
     # dtFile <- CacheDBFileSingle(cachePath, cacheId, cacheSaveFormat = "check")
@@ -997,21 +988,81 @@ sortedOrRegexp <- c("sorted", "regexp", "ask")
 # mcparallel is fork-based and not available on Windows
 # pkgEnv <- reproducible:::pkgEnv()  # internal environment for package objects [3](https://rdrr.io/cran/reproducible/man/pkgEnv.html)
 ## Idempotent, all-guards-applied wrapper used by Cache() and showCache() to
-## kick off a background showCache scan for `x` the first time the path is
-## touched in a session. Cheap (~10us) when a job already exists -- safe to
-## call from hot paths.
+## kick off (and manage the lifecycle of) a background showCache scan for `x`.
+## The forked child stat()s + reads potentially thousands of flat cache files;
+## it is spawned ONCE per cachePath so an interactive showCache() is instant.
+## Cheap (~6us) when the result is already harvested -- safe to call from hot
+## paths (every Cache() call goes through here).
+##
+## Runs the full lifecycle so forks never leak (a prior version only spawned and
+## relied on showCache() being called to collect(); when it was not -- e.g. a
+## test suite that touches many cachePaths -- one live fork was leaked per path):
+##   (a) result already harvested for this path  -> do nothing
+##   (b) a fork is already pending for this path  -> reap it (non-blocking)
+##   (c) otherwise                                -> spawn the one-time scan
+## This keeps at most one live fork per cachePath and reaps it on the following
+## Cache() call. collect_showCache_async() harvests + drops the job when the
+## child has finished (installing $FileInfo/$sc), so (a) short-circuits from then
+## on; while the child is still scanning, (b) polls without blocking.
 ##
 ## Skipped silently on Windows (no fork), when parallel isn't available, or
 ## when `x` is NULL/non-character.
 .maybeSpawnShowCacheAsync <- function(x = getOption("reproducible.cachePath")) {
-  if (.Platform$OS.type == "windows") return(invisible(NULL))
+  if (isWindows()) return(invisible(NULL))
   if (is.null(x) || !is.character(x) || !nzchar(x[[1L]])) return(invisible(NULL))
+  ## Hard off-switch (advanced): options(reproducible.showCachePreWarm = FALSE)
+  ## disables the pre-warm fork entirely -- both the automatic Cache() spawn and
+  ## explicit prepopulateCacheAsync(). Set automatically under covr, where a
+  ## single process touches many distinct cachePaths and the per-path forks
+  ## accumulate to ~38 / ~23 GB and OOM-kill a 16 GB runner. See reproducibleOptions().
+  if (!isTRUE(getOption("reproducible.showCachePreWarm", TRUE))) return(invisible(NULL))
+  ## A DBI backend (SQLite/Postgres, opt-in via useDBI(TRUE)) answers showCache()
+  ## from an indexed query, so the flat-file pre-warm scan -- the only thing the
+  ## fork does -- is unnecessary there. Skip it entirely.
+  if (isTRUE(useDBI())) return(invisible(NULL))
   if (!requireNamespace("parallel", quietly = TRUE)) return(invisible(NULL))
-  ## spawn_showCache_async is itself idempotent via its overwrite=FALSE guard
-  spawn_showCache_async(x[[1L]], silent = TRUE, overwrite = FALSE)
+  ## The pre-warm costs one extra process, so it respects the user's CPU
+  ## parallelism setting: `reproducible.parallel.cores = 1` (or `mc.cores = 1`)
+  ## means "no parallel CPU work", and that includes this fork. Anything >= 2
+  ## permits it -- it only ever spawns the single job, however high the setting.
+  ##
+  ## Deliberately keyed on an EXPLICIT setting rather than a detected core
+  ## count: freeCores() can legitimately report 1 on a busy shared machine, and
+  ## it is unavailable entirely without the Suggested `parallelly`, neither of
+  ## which should silently switch the pre-warm off.
+  for (o in c("reproducible.parallel.cores", "mc.cores")) {
+    v <- .parallelOptInt(getOption(o, NULL))
+    if (!is.null(v) && v < 2L) return(invisible(NULL))
+  }
+  x <- x[[1L]]
+  pkgEnv <- memoiseEnv(cachePath = x)
+  scAll <- pkgEnv[["shownCache"]]
+
+  ## (a) Result already harvested for this cachePath -> nothing to do.
+  if (is.environment(scAll) && is.environment(scAll[[x]]) &&
+      (exists("FileInfo", envir = scAll[[x]], inherits = FALSE) ||
+       exists("sc", envir = scAll[[x]], inherits = FALSE))) {
+    return(invisible(NULL))
+  }
+
+  ## (b) A pre-warm fork is already pending -> reap it (non-blocking). When the
+  ##     child has finished, collect_showCache_async() harvests it and drops the
+  ##     job (so (a) short-circuits next time); if still running it returns NULL
+  ##     and we retry on the next Cache(). Either way, no new fork is created.
+  if (is.environment(scAll) && is.environment(scAll$shownCache_jobs) &&
+      exists(x, envir = scAll$shownCache_jobs, inherits = FALSE)) {
+    collect_showCache_async(x, wait = FALSE, timeout = 0)
+    return(invisible(NULL))
+  }
+
+  ## (c) Otherwise spawn the one-time background scan.
+  spawn_showCache_async(x, silent = TRUE, overwrite = FALSE)
 }
 
 #' Pre-populate the in-memory `showCache` cache for a given `cachePath`
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
 #'
 #' Forks a background process that runs `showCache()` against `cachePath`;
 #' subsequent `showCache()` / `Cache()->showSimilar()` calls in the same R
@@ -1035,6 +1086,17 @@ sortedOrRegexp <- c("sorted", "regexp", "ask")
 #' @return Invisibly returns the spawn job handle, or `NULL` if the spawn
 #'   was skipped.
 #' @export
+#'
+#' @examplesIf identical(Sys.getenv("NOT_CRAN"), "true")
+#' # Scanning a large flat-file cache is slow, so this warms it in the
+#' # background; a later showCache()/Cache(showSimilar = TRUE) then returns
+#' # without waiting. Guarded on interactive() because it spawns a process.
+#' cachePath <- file.path(tempdir(), "prepopulateExample")
+#' dir.create(cachePath, showWarnings = FALSE)
+#'
+#' prepopulateCacheAsync(cachePath = cachePath)
+#'
+#' unlink(cachePath, recursive = TRUE)
 prepopulateCacheAsync <- function(cachePath = getOption("reproducible.cachePath")) {
   invisible(.maybeSpawnShowCacheAsync(cachePath))
 }
@@ -1044,7 +1106,7 @@ spawn_showCache_async <- function(
     silent = TRUE,
     overwrite = FALSE
 ) {
-  if (.Platform$OS.type == "windows") {
+  if (isWindows()) {
     return(NULL)
   }
 
@@ -1105,7 +1167,7 @@ collect_showCache_async <- function(
     wait = FALSE,
     timeout = 10
 ) {
-  if (.Platform$OS.type == "windows") {
+  if (isWindows()) {
     return(NULL)
     # stop("parallel::mccollect is not available on Windows (forking backend).")
   }

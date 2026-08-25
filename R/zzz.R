@@ -23,9 +23,14 @@
   ## Note: showCache async pre-population is no longer fired here.
   ## .onLoad runs before the user's real cachePath is set (e.g. by
   ## SpaDES.project::setupProject()), so spawning here would target the
-  ## default tempdir() cachePath -- wasted work. Instead, the spawn fires
-  ## lazily on the first Cache() / showCache() call against any given
-  ## cachePath, where we know the path is the one the caller actually wants.
+  ## wrong path. Instead, the spawn fires lazily on the first Cache() /
+  ## showCache() call against any given cachePath, where we know the path
+  ## is the one the caller actually wants.
+  ##
+  ## Note: `reproducible.cachePath` is also intentionally left unset
+  ## (NULL) here -- see reproducibleOptions(). It is resolved lazily by
+  ## .checkCacheRepo() on the first call to a user-facing entry point
+  ## (Cache(), clearCache(), showCache(), keepCache(), ...).
 
   invisible()
 }
@@ -37,6 +42,9 @@
       "Using reproducible version ",
       utils::packageVersion("reproducible"), ".",
       # "\n  'reproducible' has changed the default database backend.", # Not true yet
+      "\n  cacheId digesting now defaults to version 4 (platform-stable sf/SpatVector,",
+      " consistent across operating systems); set options(reproducible.digestVersion = 3)",
+      " for the previous behaviour.",
       " See ?reproducibleOptions for many possible settings.")
   }
 }
@@ -44,7 +52,7 @@
 .onUnload <- function(libpath) {
   ## unset reproducible options on unload
   cp <- getOption("reproducible.cachePath")
-  if (!is.null(cp) && .Platform$OS.type != "windows") {
+  if (!is.null(cp) && !isWindows()) {
     # mccollect is fork-based and not available on Windows
     suppressMessages(parallel::mccollect())
   }

@@ -17,7 +17,7 @@ utils::globalVariables(c(
 #'
 #' @return
 #' Returns the character string of the cloud folder ID created or reported
-#' @export
+#' @keywords internal
 checkAndMakeCloudFolderID <- function(cloudFolderID = getOption("reproducible.cloudFolderID", NULL),
                                       cachePath = NULL,
                                       create = FALSE,
@@ -28,6 +28,7 @@ checkAndMakeCloudFolderID <- function(cloudFolderID = getOption("reproducible.cl
 
   if (!is(cloudFolderID, "dribble")) {
     isNullCFI <- is.null(cloudFolderID)
+    cloudFolderIDorig <- cloudFolderID # for messaging if it cannot be resolved
     if (isNullCFI) {
       if (is.null(cachePath)) {
         cachePath <- .checkCacheRepo(cachePath, verbose = verbose)
@@ -74,6 +75,25 @@ checkAndMakeCloudFolderID <- function(cloudFolderID = getOption("reproducible.cl
     }
 
     if (NROW(driveLs) == 0) {
+      # An explicit cloudFolderID was supplied but Google Drive could not resolve
+      # it (not found, or not accessible to the authenticated account). The code
+      # below silently substitutes a folder *derived from the local cache path*,
+      # which differs from machine to machine -- so cloud caches will NOT be
+      # shared across machines (the symptom: identical cacheIds, but each machine
+      # recomputes and re-uploads into its own folder). Warn so this is visible.
+      if (!isNullCFI) {
+        warning(
+          "The supplied cloudFolderID (", as.character(cloudFolderIDorig)[1], ") could not be ",
+          "resolved on Google Drive -- it was not found, or is not accessible to the ",
+          "authenticated Google account. ",
+          if (isTRUE(create)) "A folder derived from the local cache path is being used/created instead. " else "",
+          "That derived folder differs between machines, so cloud caches will NOT be shared ",
+          "across machines/operating systems. To share a cloud cache, ensure every machine ",
+          "passes the SAME cloudFolderID (a Drive folder id the authenticated account can ",
+          "access), e.g. options(reproducible.cloudFolderID = googledrive::as_id(\"<id>\")).",
+          call. = FALSE
+        )
+      }
       newcfid <- cloudFolderID
       if (isTRUE(create)) {
         if (isID) {
@@ -115,6 +135,25 @@ checkAndMakeCloudFolderID <- function(cloudFolderID = getOption("reproducible.cl
   return(cloudFolderID)
 }
 
+# Build a server-side Google Drive query (`q`) that narrows a `drive_ls()` to the
+# files we actually want, instead of paging the ENTIRE folder and filtering names
+# locally. An accumulated cloud cache folder can hold thousands of files, so
+# without this every Cache() call pages the whole folder ("Files retrieved so
+# far: 3500 ...") just to keep the handful that share one cacheId.
+#
+# Cache files are all named `<cacheId>...` (the cacheId is a name PREFIX -- see
+# keyInGdriveLs(), which anchors on `^<cacheId>`), and Drive's `name contains`
+# does prefix matching, so a single-token cacheId `pattern` can be pushed to the
+# server. A `pattern` that is a regex (alternation, a suffix such as the dbFile
+# listing, etc.) is NOT a plain prefix -> return NULL and fall back to the full
+# listing + local filter.
+.cloudNamePrefixQuery <- function(pattern) {
+  if (length(pattern) != 1L) return(NULL)
+  if (is.na(pattern) || !nzchar(pattern)) return(NULL)
+  if (!grepl("^[[:alnum:]]+$", pattern)) return(NULL) # regex metachars -> not a plain name prefix
+  sprintf("name contains '%s'", pattern)
+}
+
 driveLs <- function(cloudFolderID = NULL, pattern = NULL, cachePath = getOption("reproducible.cachePath"),
                     verbose = getOption("reproducible.verbose", 1),
                     team_drive = NULL) {
@@ -130,11 +169,16 @@ driveLs <- function(cloudFolderID = NULL, pattern = NULL, cachePath = getOption(
     ) # only deals with NULL case
   }
 
+  # `q` is appended to (ANDed with) the parent-folder clause drive_ls() builds, so
+  # the API returns only this cacheId's files rather than the entire folder. NULL
+  # when `pattern` is not a plain prefix (drive_ls(q = NULL) keeps prior behaviour).
+  nameQuery <- .cloudNamePrefixQuery(pattern)
   messageCache("Retrieving file list in cloud folder", verbose = verbose)
   gdriveLs <- retry(quote({
     googledrive::drive_ls(
       path = cloudFolderID, ## TODO: team drives needs a dribble
-      pattern = paste0(collapse = "|", c(pattern))
+      pattern = paste0(collapse = "|", c(pattern)),
+      q = nameQuery
     )
   }))
   if (is(gdriveLs, "try-error")) {
@@ -227,6 +271,104 @@ cloudDownload <- function(outputHash, newFileName, gdriveLs, cachePath, cloudFol
   inReposPoss
 }
 
+# Download + load a single cloud metadata (`.dbFile`) file. Deliberately errors
+# (rather than returning NULL) on failure so that a transient download error is
+# NOT memoised by the Cache() wrapper in showCacheCloud() -- only successful
+# loads are cached. The tmp download is removed once loaded; the returned
+# data.table is what Cache() keeps.
+# NOTE: the content key is named `hash`, NOT `cacheId`, on purpose -- `cacheId`
+# is in `.defaultCacheOmitArgs`, so a Cache() wrapper keyed on an arg named
+# `cacheId` would drop it from the digest and collapse every file onto one
+# cache entry. `hash` is not reserved, so each file keys distinctly.
+.downloadCloudDBFile <- function(id, name, hash, cachePath,
+                                 drv = getDrv(getOption("reproducible.drv", NULL)),
+                                 conn = getOption("reproducible.conn", NULL),
+                                 verbose = getOption("reproducible.verbose")) {
+  localFile <- file.path(tempdir2(), basename2(name))
+  on.exit(unlink(localFile), add = TRUE)
+  retry(quote(googledrive::drive_download(
+    file = googledrive::as_id(id), path = localFile, overwrite = TRUE
+  )))
+  loadFile(localFile, cacheSaveFormat = fileExt(localFile),
+           cacheId = hash, cachePath = cachePath,
+           drv = drv, conn = conn, verbose = verbose - 2)
+}
+
+#' List and read all cloud cache metadata (dbFile) files
+#'
+#' Downloads every per-`cacheId` metadata file (the small `.dbFile.*` files) from
+#' the cloud cache folder, loads them, and `rbindlist`s them into a single cache
+#' `data.table` with the same shape as [showCache()]. This is what allows
+#' `showSimilar` to compare the current call against artifacts cached by *other*
+#' machines sharing the same `cloudFolderID`, not just those cached locally.
+#'
+#' The full object files are never fetched -- only the small metadata files --
+#' and any `cacheId` already present in `existingCacheIds` is skipped, so
+#' locally-known artifacts do not pay for a re-download.
+#'
+#' @param existingCacheIds Character vector of `cacheId`s already known locally;
+#'   their cloud metadata is skipped.
+#' @inheritParams cloudDownload
+#' @return A cache `data.table` (possibly empty) of cloud-only metadata.
+#' @keywords internal
+showCacheCloud <- function(cloudFolderID, cachePath, existingCacheIds = character(),
+                           drv = getDrv(getOption("reproducible.drv", NULL)),
+                           conn = getOption("reproducible.conn", NULL),
+                           verbose = getOption("reproducible.verbose")) {
+  .requireNamespace("googledrive",
+    stopOnFALSE = TRUE,
+    messageStart = "to use google drive files"
+  )
+
+  gdriveLs <- retry(quote(driveLs(cloudFolderID, pattern = suffixMultipleDBFiles(),
+                                  cachePath = cachePath, verbose = verbose - 2)))
+  if (NROW(gdriveLs) == 0)
+    return(.emptyCacheTable)
+
+  # Keep only the per-cacheId metadata files (defensive: the pattern should
+  # already exclude object files), then drop any cacheId we already have locally.
+  isDbFile <- grepl(suffixMultipleDBFiles(), gdriveLs[["name"]], fixed = TRUE)
+  gdriveLs <- gdriveLs[isDbFile, ]
+  cacheIds <- gsub(paste0(suffixMultipleDBFiles(), ".*$"), "", gdriveLs[["name"]])
+  keep <- !cacheIds %in% existingCacheIds
+  gdriveLs <- gdriveLs[keep, ]
+  cacheIds <- cacheIds[keep]
+  if (NROW(gdriveLs) == 0)
+    return(.emptyCacheTable)
+
+  # Each metadata file is content-addressed by its cacheId, so wrap the
+  # download in Cache() keyed on cacheId (everything else -- the volatile
+  # gdrive id, the connection objects, etc. -- is omitted from the digest).
+  # The many Cache() calls in a single run (e.g. a module's `.inputObjects`)
+  # then resolve from the cache instead of re-downloading the same `.dbFile`
+  # over and over. useCloud/showSimilar are off on the inner call so it cannot
+  # recurse back into cloud listing or showSimilar.
+  #
+  # These memo entries live in a dedicated sub-cache ("cloudMeta") so they do
+  # NOT land in the main cache's `cacheOutputs/` dir -- showCache()/showSimilar
+  # scan only the main dir, so the metadata memo never bloats those scans (and
+  # is not touched by clearCache() on the main repo). conn = NULL lets the inner
+  # Cache manage the sub-cache's own connection when useDBI is TRUE.
+  cloudMetaPath <- checkPath(file.path(cachePath, "cloudMeta"), create = TRUE)
+  dts <- lapply(seq_len(NROW(gdriveLs)), function(ind) {
+    out <- try(
+      .downloadCloudDBFile(id = gdriveLs[["id"]][ind], name = gdriveLs[["name"]][ind],
+                           hash = cacheIds[ind], cachePath = cloudMetaPath,
+                           drv = drv, conn = conn, verbose = verbose) |>
+        Cache(useCloud = FALSE, showSimilar = FALSE, cachePath = cloudMetaPath,
+              omitArgs = c("id", "name", "cachePath", "drv", "conn", "verbose"),
+              userTags = paste0("cloudCacheId:", cacheIds[ind]),
+              .functionName = "cloudDBFileMeta",
+              drv = drv, conn = NULL, verbose = verbose - 2),
+      silent = TRUE)
+    if (is(out, "try-error")) NULL else out
+  })
+  dts <- Filter(Negate(is.null), dts)
+  if (length(dts) == 0)
+    return(.emptyCacheTable)
+  rbindlist(dts, fill = TRUE)
+}
+
 #' Upload a file to cloud directly from local `cachePath`
 #'
 #' Meant for internal use, as there are internal objects as arguments.
@@ -251,7 +393,15 @@ cloudUploadFromCache <- function(isInCloud, outputHash, cachePath, cloudFolderID
   if (!any(isInCloud)) {
     cacheIdFileName <- CacheStoredFile(cachePath, outputHash, "check", obj = outputToSave)
     if (useDBI()) {
-      dt <- showCache(userTags = outputHash)
+      ## `cachePath`, NOT the reproducible.cachePath option. Without it this
+      ## reads whatever default cache is configured -- typically a different
+      ## repo, or none -- and returns an empty table, which then gets
+      ## serialized and uploaded as this cacheId's cloud metadata. The upload
+      ## still *looks* fine (the .dbFile.* lands on Drive under the right
+      ## name), so nothing errors; the metadata is simply blank, and
+      ## showCacheCloud() on another machine finds nothing. Only the useDBI
+      ## branch was affected -- the `else` below already used cachePath.
+      dt <- showCache(cachePath, userTags = outputHash)
       td <- tempdir()
       useDBI(FALSE, verbose = -1)
       on.exit(useDBI(TRUE, verbose = -1))
@@ -266,7 +416,25 @@ cloudUploadFromCache <- function(isInCloud, outputHash, cachePath, cloudFolderID
     } else {
       cacheDB <- CacheDBFileSingle(cachePath, outputHash)
     }
-    if (all(file.exists(cacheIdFileName))) {
+    # Only upload the cache files that are actually on disk. CacheStoredFile(...,
+    # "check", obj = ) *predicts* extra file-backed sidecars from Filenames(obj)
+    # (e.g. SpatRaster backends of a cached simList), but those are not always
+    # written under the cacheId in the cache folder -- a cached simList commonly
+    # *references* its rasters at their existing locations rather than copying
+    # them. Previously a single predicted-but-absent file made this stop() and
+    # abort the whole (already locally-saved) run. Cloud upload is best-effort:
+    # upload what exists, warn about the rest, and never crash the caller.
+    filesExist <- file.exists(cacheIdFileName)
+    if (any(filesExist)) {
+      if (!all(filesExist)) {
+        messageCache(
+          "Some predicted cache file(s) are not on disk; uploading the ",
+          sum(filesExist), " present file(s) and skipping:\n",
+          paste(basename2(cacheIdFileName[!filesExist]), collapse = "\n"),
+          verbose = verbose
+        )
+      }
+      cacheIdFileName <- cacheIdFileName[filesExist]
       newFileName <- basename2(cacheIdFileName)
 
       cloudFolderID <- checkAndMakeCloudFolderID(cloudFolderID = cloudFolderID, cachePath = cachePath, create = TRUE)
@@ -294,7 +462,11 @@ cloudUploadFromCache <- function(isInCloud, outputHash, cachePath, cloudFolderID
         return(du)
       }
     } else {
-      stop("File(s) to upload are not available")
+      # Nothing on disk to push: do not abort the run -- the local cache is
+      # intact; cloud upload is best-effort.
+      messageCache("No cache file(s) available on disk to upload for cacheId ",
+                   outputHash, "; skipping cloud upload (local cache is intact).",
+                   verbose = verbose)
     }
   }
   # cloudUploadRasterBackends(obj = outputToSave, cloudFolderID)

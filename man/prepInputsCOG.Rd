@@ -26,8 +26,7 @@ When a URL points to a COG and the user has specified a spatial subsetting argum
 via GDAL's \verb{/vsicurl/} virtual filesystem — no full-file download is needed.
 The returned \code{SpatRaster} is passed back to \code{prepInputs} where the normal
 \code{postProcess} step (mask, reproject, write) completes the pipeline.
-}
-\details{
+
 This function is called automatically from inside \code{\link[=prepInputs]{prepInputs()}} when
 \code{getOption("reproducible.useCOG")} is \code{TRUE} (the default). It can also be
 called directly.
@@ -35,3 +34,4 @@ called directly.
 \seealso{
 \code{\link[=prepInputs]{prepInputs()}}, \code{\link[=prepInputsWithTiles]{prepInputsWithTiles()}}
 }
+\keyword{internal}

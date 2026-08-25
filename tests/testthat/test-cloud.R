@@ -1,6 +1,5 @@
 test_that("test Cache(useCloud=TRUE, ...)", {
   skip_on_cran()
-  skip_on_ci()
 
   testInit(
     c("googledrive", "terra"),
@@ -8,8 +7,8 @@ test_that("test Cache(useCloud=TRUE, ...)", {
     needGoogleDriveAuth = TRUE,
   )
 
-  ## service accounts cannot upload to standard drive folders (no quota)
-  skip_if_service_account_releaseVer_NotLinux()
+  ## slow Drive upload round-trip: one runner only
+  skip_if_not_releaseVer_Linux()
 
   withr::local_options(
     reproducible.cachePath = file.path(tempdir(), rndstr(1, 7)),
@@ -20,9 +19,10 @@ test_that("test Cache(useCloud=TRUE, ...)", {
   clearCache(x = tmpCache)
   googleSetupForUseCloud(cloudFolderID, tmpdir, tmpCache)
 
-  testsForPkgs <- "testsForPkgs"
-  tryCatch(googledrive::drive_ls(testsForPkgs), error = function(x)
-    googledrive::drive_mkdir(name = testsForPkgs))
+  ## Session-scoped root (see .cloudTestRoot in helper-allEqual.R). A fixed
+  ## "testsForPkgs" folder was shared by every concurrent job, and each deleted
+  ## it wholesale on teardown -- taking other jobs' working subfolders with it.
+  testsForPkgs <- .cloudTestRoot()
   newDir <- retry(quote(googledrive::drive_mkdir(name = rndstr(1, 6), path = testsForPkgs)))
   cloudFolderID <- newDir
 
@@ -47,12 +47,13 @@ test_that("test Cache(useCloud=TRUE, ...)", {
     a1 <- Cache(rnorm, 1, cloudFolderID = cloudFolderID, cachePath = tmpCache, useCloud = TRUE)
   })
 
-  # it is actually both loaded & saved locally; so should be loadedCachedResult and saved
-  if (!useDBI()) {
-    expect_true(any(grepl(.message$LoadedCacheResult(), mess3)))
-  } else {
-    expect_false(any(grepl(.message$LoadedCacheResult(), mess3)))
-  }
+  # it is actually both loaded & saved locally; so should be loadedCachedResult and saved.
+  # Asserted for BOTH backends. This used to be branched on useDBI(), with the DBI
+  # side asserting the opposite -- but that was not a real backend difference, it
+  # was cloudUploadFromCache() uploading an empty metadata table (it called
+  # showCache() without cachePath), so under DBI there was nothing to restore from
+  # and no "Loaded!" message ever appeared. Fixed in R/cloud.R; the backends agree.
+  expect_true(any(grepl(.message$LoadedCacheResult(), mess3)))
   expect_false(any(grepl("Uploaded", mess3)))
   expect_true(any(grepl("Downloading", mess3)))
 
@@ -80,6 +81,8 @@ test_that("test Cache(useCloud=TRUE, ...)", {
   })
   options("reproducible.cloudFolderID" = NULL)
 
+  ## No cloudFolderID -> the folder is derived from the last two levels of the
+  ## cachePath and created, per ?Cache; the object is then uploaded to it (#541).
   expect_true(any(grepl("Uploading", mess5)))
   expect_false(any(grepl("Download", mess5)))
 
@@ -91,6 +94,8 @@ test_that("test Cache(useCloud=TRUE, ...)", {
     })
   })
 
+  ## As above, but a different cachePath -> a different derived cloud folder,
+  ## so this object is not there yet either and is uploaded.
   expect_true(any(grepl("Uploading", mess6)))
   expect_false(any(grepl("Download", mess6)))
   expect_false(any(grepl(.message$LoadedCacheResult(), mess6)))
@@ -145,14 +150,13 @@ test_that("test Cache(useCloud=TRUE, ...)", {
 
 test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- tif and grd", {
   skip_on_cran()
-  skip_on_ci()
   testInit(c("googledrive", "terra"),
     needGoogleDriveAuth = TRUE,
     opts = list(reproducible.ask = FALSE)
   )
 
-  ## service accounts cannot upload to standard drive folders (no quota)
-  skip_if_service_account_releaseVer_NotLinux()
+  ## slow Drive upload round-trip: one runner only
+  skip_if_not_releaseVer_Linux()
 
   googleSetupForUseCloud(cloudFolderID, tmpdir, tmpCache)
 
@@ -166,7 +170,7 @@ test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- tif and grd
   # )
   clearCache(x = tmpCache)
   clearCache(x = tmpdir)
-  newDir <- retry(quote(googledrive::drive_mkdir(name = basename2(tmpdir), path = "testsForPkgs")))
+  newDir <- retry(quote(googledrive::drive_mkdir(name = basename2(tmpdir), path = .cloudTestRoot())))
   cloudFolderID <- newDir
 
   testRasterInCloud(".tif",
@@ -176,7 +180,7 @@ test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- tif and grd
 
   retry(quote(googledrive::drive_rm(googledrive::as_id(newDir$id))))
   clearCache(x = tmpdir)
-  newDir <- retry(quote(googledrive::drive_mkdir(name = rndstr(1, 6), path = "testsForPkgs")))
+  newDir <- retry(quote(googledrive::drive_mkdir(name = rndstr(1, 6), path = .cloudTestRoot())))
   cloudFolderID <- newDir
 
   ## the 3 raster files include the .grd, .gri, and .grd.aux.xml
@@ -188,20 +192,19 @@ test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- tif and grd
 
 test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- stack", {
   skip_on_cran()
-  skip_on_ci()
   testInit(c("googledrive", "terra"),
     needGoogleDriveAuth = TRUE,
     opts = list(reproducible.ask = FALSE)
   )
 
-  ## service accounts cannot upload to standard drive folders (no quota)
-  skip_if_service_account_releaseVer_NotLinux()
+  ## slow Drive upload round-trip: one runner only
+  skip_if_not_releaseVer_Linux()
 
   googleSetupForUseCloud(cloudFolderID, tmpdir, tmpCache)
   withr::local_options(reproducible.cachePath = tmpdir)
   clearCache(x = tmpCache)
   clearCache(x = tmpdir)
-  newDir <- retry(quote(googledrive::drive_mkdir(name = basename2(tmpdir), path = "testsForPkgs")))
+  newDir <- retry(quote(googledrive::drive_mkdir(name = basename2(tmpdir), path = .cloudTestRoot())))
   cloudFolderID <- newDir
 
   testRasterInCloud(".tif",
@@ -212,20 +215,19 @@ test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- stack", {
 
 test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- brick", {
   skip_on_cran()
-  skip_on_ci()
   testInit(c("googledrive", "terra"),
     needGoogleDriveAuth = TRUE,
     opts = list(reproducible.ask = FALSE)
   )
 
-  ## service accounts cannot upload to standard drive folders (no quota)
-  skip_if_service_account_releaseVer_NotLinux()
+  ## slow Drive upload round-trip: one runner only
+  skip_if_not_releaseVer_Linux()
 
   googleSetupForUseCloud(cloudFolderID, tmpdir, tmpCache)
   withr::local_options(reproducible.cachePath = tmpdir)
   clearCache(x = tmpCache)
   clearCache(x = tmpdir)
-  newDir <- retry(quote(googledrive::drive_mkdir(name = tempdir2(), path = "testsForPkgs")))
+  newDir <- retry(quote(googledrive::drive_mkdir(name = tempdir2(), path = .cloudTestRoot())))
   cloudFolderID <- newDir
 
   testRasterInCloud(".tif",
@@ -236,7 +238,6 @@ test_that("test Cache(useCloud=TRUE, ...) with raster-backed objs -- brick", {
 
 test_that("prepInputs works with team drives", {
   skip_on_cran()
-  skip_on_ci()
 
   testInit(needGoogleDriveAuth = TRUE, "googledrive")
   withr::local_options(

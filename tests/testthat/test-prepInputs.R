@@ -20,14 +20,14 @@ test_that("prepInputs doesn't work (part 1)", {
     ## Add a study area to Crop and Mask to
     coords <- structure(
       c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
-      .Dim = c(5L, 2L)
+      dim = c(5L, 2L)
     )
     StudyArea <- terra::vect(coords, "polygons")
     terra::crs(StudyArea) <- crsToUse
 
     dPath <- file.path(tmpdir, "ecozones")
 
-    url <- "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip"
+    url <- theEcozoneUrl
 
     mess <- capture_messages({
       shpEcozone <- prepInputs(destinationPath = dPath, url = url)
@@ -59,13 +59,15 @@ test_that("prepInputs doesn't work (part 1)", {
     #  specify targetFile, alsoExtract, and fun, wrap with Cache
     ecozoneFilename <- file.path(dPath, "Ecozones/ecozones.shp")
     ## fmt: skip
+    ## No .sbn/.sbx: those are optional ESRI spatial-index sidecars that GDAL
+    ## does not write. Shipping the upstream ones alongside simplified geometry
+    ## would mean an index describing shapes that are no longer there.
     ecozoneFiles <- c(
-      "ecozones.dbf", "ecozones.prj", "ecozones.sbn",
-      "ecozones.sbx", "ecozones.shp", "ecozones.shx"
+      "ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx"
     )
     shpEcozone2 <- prepInputs(
       targetFile = ecozoneFilename,
-      url = "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip",
+      url = theEcozoneUrl,
       alsoExtract = ecozoneFiles,
       destinationPath = dPath
     )
@@ -90,7 +92,7 @@ test_that("prepInputs doesn't work (part 1)", {
       mess <- capture_messages({
         shpEcozoneSm <- Cache(
           prepInputs(
-            url = "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip",
+            url = theEcozoneUrl,
             targetFile = reproducible::asPath(ecozoneFilename),
             alsoExtract = reproducible::asPath(ecozoneFiles),
             studyArea = StudyArea,
@@ -109,7 +111,7 @@ test_that("prepInputs doesn't work (part 1)", {
       warn <- suppressWarningsSpecific(falseWarnings = "attribute variables are assumed to be spatially constant", {
         shpEcozoneSm <- Cache(
           prepInputs(
-            url = "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip",
+            url = theEcozoneUrl,
             targetFile = reproducible::asPath(ecozoneFilename),
             alsoExtract = reproducible::asPath(ecozoneFiles),
             studyArea = StudyArea,
@@ -140,8 +142,7 @@ test_that("prepInputs doesn't work (part 1)", {
       archive = file.path(dPath, "ecozone_shp.zip"),
       ## fmt: skip
       alsoExtract = c(
-        "ecozones.dbf", "ecozones.prj", "ecozones.sbn",
-        "ecozones.sbx", "ecozones.shp", "ecozones.shx"
+        "ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx"
       )
     )
     expect_true(is(shpEcozone, vectorType()))
@@ -155,12 +156,11 @@ test_that("prepInputs doesn't work (part 1)", {
     ##   instead of forcing prepInputs to get the file.
     shpEcozone <- prepInputs(
       destinationPath = dPath,
-      url = "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip",
+      url = theEcozoneUrl,
       archive = file.path(dPath, "ecozone_shp.zip"),
       ## fmt: skip
       alsoExtract = c(
-        "ecozones.dbf", "ecozones.prj", "ecozones.sbn",
-        "ecozones.sbx", "ecozones.shp", "ecozones.shx"
+        "ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx"
       )
     )
     expect_true(is(shpEcozone, vectorType()))
@@ -168,7 +168,7 @@ test_that("prepInputs doesn't work (part 1)", {
     ## stops if deprecated arguments used
     expect_error(prepInputs(
       destinationPath = dPath,
-      url = "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip",
+      url = theEcozoneUrl,
       archive = file.path(dPath, "ecozone_shp.zip"),
       studyArea = StudyArea,
       filename2 = "use_writeTo_instead.shp"
@@ -1252,7 +1252,7 @@ test_that("prepInputs when fun = NA", {
   )
 
   globalNoisy <- capture.output({
-    coords <- structure(c(6, 6.1, 6.2, 6.15, 6, 49.5, 49.7, 49.8, 49.6, 49.5), .Dim = c(5L, 2L))
+    coords <- structure(c(6, 6.1, 6.2, 6.15, 6, 49.5, 49.7, 49.8, 49.6, 49.5), dim = c(5L, 2L))
     StudyArea <- terra::vect(coords, "polygons")
     terra::crs(StudyArea) <- crsToUse
 
@@ -1444,7 +1444,7 @@ test_that("lightweight tests for code coverage", {
     needGoogleDriveAuth = TRUE
   )
 
-  url <- "http://sis.agr.gc.ca/cansis/nsdb/ecostrat/zone/ecozone_shp.zip"
+  url <- theEcozoneUrl
   globalOutput <- capture.output({
     checkPath(tmpdir, create = TRUE)
     checkSums <- .emptyChecksumsResult
@@ -1504,8 +1504,7 @@ test_that("lightweight tests for code coverage", {
         url = url,
         ## fmt: skip
         neededFiles = c(
-          "ecozones.dbf", "ecozones.prj", "ecozones.sbn",
-          "ecozones.sbx", "ecozones.shp", "ecozones.shx"
+          "ecozones.dbf", "ecozones.prj", "ecozones.shp", "ecozones.shx"
         ),
         checkSums = checkSums,
         targetFile = "ecozones.shp",
@@ -1746,7 +1745,7 @@ test_that("options inputPaths", {
   } else {
     "rasterTest.tif"
   }
-  url2 <- "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.tif"
+  url2 <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.tif"
 
   mess1 <- capture_messages({
     test1 <- try(prepInputs(
@@ -2129,49 +2128,85 @@ test_that("rasters aren't properly resampled", {
   }
 })
 
-test_that("test prepInputs url when a directory", {
+test_that("prepInputs fetches similar sidecars beside a plain file url", {
   skip_on_cran()
   skip_if_not_installed("httr")
   skip_if_not_installed("curl")
+  skip_if_offline()
 
   testInit("terra", opts = list(reproducible.inputPaths = NULL, reproducible.overwrite = TRUE))
-  withr::local_options(destinationPath = tmpdir)
 
-  globalOutput <- capture.output({
-    url <- "http://forestales.ujed.mx/incendios2/cartografia/tematicos/combustibles_y_vegetacion/tipo_combustibles_serie_VI/"
+  ## A GeoTIFF whose raster attribute table lives in a `.tif.aux.xml` sidecar --
+  ## which is where `terra::writeRaster()` puts it by default. Fetching only the
+  ## target silently returns a non-categorical raster (#559).
+  d <- checkPath(file.path(tmpdir, "sidecar"), create = TRUE)
+  r <- prepInputs(url = paste0(theDirListingUrl, "luxSmall/luxSmall.shp"),
+                  targetFile = "luxSmall.shp", alsoExtract = "similar",
+                  destinationPath = d, fun = "terra::vect")
+  expect_s4_class(r, "SpatVector")
+  ## the shapefile cannot even be read without its companions, so this both
+  ## proves they arrived and that they were the right ones
+  expect_setequal(setdiff(dir(d), "CHECKSUMS.txt"),
+                  c("luxSmall.cpg", "luxSmall.dbf", "luxSmall.prj",
+                    "luxSmall.shp", "luxSmall.shx"))
 
-    if (!urlExists(url)) {
-      skip("Mexico url doesn't exist; skipping")
-    }
-    # Nothing specified
-    a <- prepInputs(url = url, fun = "terra::rast")
-    expect_is(a, "SpatRaster")
-    files <- dir(getwd(), pattern = "comb")
-    expect_true(length(files) == 8)
+  ## Without "similar" only the target comes down -- unchanged behaviour.
+  d2 <- checkPath(file.path(tmpdir, "sidecarNone"), create = TRUE)
+  suppressWarnings(try(
+    prepInputs(url = paste0(theDirListingUrl, "luxSmall/luxSmall.shp"),
+               targetFile = "luxSmall.shp", alsoExtract = "none",
+               destinationPath = d2, fun = "terra::vect"), silent = TRUE))
+  expect_identical(setdiff(dir(d2), "CHECKSUMS.txt"), "luxSmall.shp")
+})
 
-    unlink(dir(getwd(), recursive = TRUE, full.names = TRUE))
-    a <- prepInputs(url = url, targetFile = "comb_290719.tif", fun = "terra::rast")
-    expect_is(a, "SpatRaster")
-    files <- dir(getwd(), pattern = "comb")
-    expect_true(length(files) == 8)
+test_that("prepInputs takes a url that is a directory", {
+  skip_on_cran()
+  skip_if_not_installed("httr")
+  skip_if_not_installed("curl")
+  ## Gate on "is there internet at all", never on "does this fixture respond".
+  ## The previous version of this test probed its own url and skip()ped when it
+  ## was unreachable; when that third-party server started returning 403 the
+  ## test went quietly green while covering nothing.
+  skip_if_offline()
 
-    unlink(dir(getwd(), recursive = TRUE, full.names = TRUE))
-    a <- prepInputs(
-      url = url,
-      targetFile = "comb_290719.tif",
-      alsoExtract = FALSE,
-      fun = "terra::rast"
-    )
-    expect_is(a, "SpatRaster")
-    files <- dir(getwd(), pattern = "comb")
-    expect_true(length(files) == 1)
+  testInit("terra", opts = list(reproducible.inputPaths = NULL, reproducible.overwrite = TRUE))
+  luxDir <- paste0(theDirListingUrl, "luxSmall/")
+  nonCsum <- function(d) setdiff(dir(d), "CHECKSUMS.txt")
 
-    unlink(dir(getwd(), recursive = TRUE, full.names = TRUE))
-    a <- prepInputs(url = url, fun = "terra::rast")
-    expect_is(a, "SpatRaster")
-    files <- dir(getwd(), pattern = "comb_290719")
-    expect_true(length(files) == 7)
-  })
+  ## The headline case: name a directory and nothing else. The listing is
+  ## fetched, the target is guessed from the names in it, and the files similar
+  ## to that target -- here the whole shapefile -- come down as one object.
+  d1 <- checkPath(file.path(tmpdir, "d1"), create = TRUE)
+  v <- prepInputs(url = luxDir, destinationPath = d1, fun = "terra::vect")
+  expect_s4_class(v, "SpatVector")
+  expect_length(v, 4L)
+  expect_setequal(nonCsum(d1),
+                  c("luxSmall.cpg", "luxSmall.dbf", "luxSmall.prj",
+                    "luxSmall.shp", "luxSmall.shx"))
+
+  ## Naming the target explicitly reaches the same place: `alsoExtract`
+  ## defaults to "similar" for a directory, so the sidecars still come along.
+  d2 <- checkPath(file.path(tmpdir, "d2"), create = TRUE)
+  v2 <- prepInputs(url = luxDir, targetFile = "luxSmall.shp",
+                   destinationPath = d2, fun = "terra::vect")
+  expect_s4_class(v2, "SpatVector")
+  expect_length(nonCsum(d2), 5L)
+
+  ## `alsoExtract = "none"` means only the target. (A lone .shp cannot then be
+  ## read -- it needs its .dbf/.shx -- so assert on what landed, not on a load.)
+  d3 <- checkPath(file.path(tmpdir, "d3"), create = TRUE)
+  suppressWarnings(try(
+    prepInputs(url = luxDir, targetFile = "luxSmall.shp", alsoExtract = "none",
+               destinationPath = d3, fun = "terra::vect"), silent = TRUE))
+  expect_identical(nonCsum(d3), "luxSmall.shp")
+
+  ## A directory holding unrelated things -- an archive, a raster, and a
+  ## subdirectory -- yields only the target's own group, never everything in it.
+  d4 <- checkPath(file.path(tmpdir, "d4"), create = TRUE)
+  r <- prepInputs(url = theDirListingUrl, targetFile = "SCANFI_small.tif",
+                  destinationPath = d4, fun = "terra::rast")
+  expect_s4_class(r, "SpatRaster")
+  expect_identical(nonCsum(d4), "SCANFI_small.tif")
 })
 
 test_that("test prepInputs url when a gdrive directory", {

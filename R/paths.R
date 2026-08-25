@@ -341,7 +341,14 @@ getRelative <- function(path, relativeToPath) {
       id <- which(a %in% b)
       if (length(id) > 0) {
         ## assume most internal subdirectory is the matching one
-        relPath <- do.call(file.path, as.list(a[(max(id) + 1):length(a)]))
+        start <- max(id) + 1L
+        if (start > length(a)) {
+          ## the path *is* (or is fully contained in) relativeToPath. Guard against
+          ## `(n+1):n` counting backwards -- it yielded `file.path(NA, last)` = "NA/last".
+          relPath <- "."
+        } else {
+          relPath <- do.call(file.path, as.list(a[start:length(a)]))
+        }
       } else {
         relPath <- p
       }
@@ -478,6 +485,11 @@ checkRelative <- function(files, absolutePrefix, knownRelativeFiles,
 #' sub-directory of the `tempdir()`.
 #'
 #' @seealso [tempfile2]
+#' @examples
+#' td <- tempdir2("myProject")
+#' dir.exists(td)
+#' unlink(td, recursive = TRUE)
+#'
 #' @export
 tempdir2 <- function(sub = "",
                      tempdir = getOption("reproducible.tempPath", .reproducibleTempPath()),
@@ -502,6 +514,11 @@ tempdir2 <- function(sub = "",
 #' @return
 #' A character string of a path to a file in a
 #' sub-directory of the `tempdir()`. This file will likely not exist yet.
+#' @examples
+#' tf <- tempfile2("myProject", fileext = ".csv")
+#' basename(tf)
+#' unlink(dirname(tf), recursive = TRUE)
+#'
 #' @export
 tempfile2 <- function(sub = "",
                       tempdir = getOption("reproducible.tempPath", .reproducibleTempPath()),

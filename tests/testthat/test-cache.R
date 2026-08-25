@@ -233,8 +233,14 @@ test_that("test file-backed raster caching", {
       sc <- showCache(tmpCache)
       origFile <- sc[tagKey == "origFilename"]$cacheId
       hasFilenameInCache <- NROW(sc[tagKey %in% tagFilenamesInCache])
+      ## On-disk file count is backend-dependent. Both backends write the object
+      ## .rds and the file-backed .tif (2 files). The flat-file backend ALSO
+      ## writes the tag store and the filename-tag file to disk, whereas useDBI()
+      ## keeps those in the SQLite DB -- so gate both flat-file-only files on
+      ## !useDBI(). (Previously `hasFilenameInCache` was added unconditionally,
+      ## over-counting by one under useDBI = TRUE.)
       expect_true(length(dir(CacheStorageDir(tmpCache), pattern = origFile)) ==
-                    (1 + hasFilenameInCache + as.integer(!useDBI()) + 2 * savePreDigest + 1L))
+                    (2L + as.integer(!useDBI()) * (hasFilenameInCache + 1L) + 2L * savePreDigest))
       # expect_true(length(dir(CacheStorageDir(tmpCache), pattern = origFile)) == 1 + !useDBI())
     }
 
@@ -1533,10 +1539,10 @@ test_that("test cache; new approach to match.call, postProcess", {
   # Add a study area to Crop and Mask to
   # Create a "study area"
   coords <- structure(c(-122.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
-                      .Dim = c(5L, 2L)
+                      dim = c(5L, 2L)
   )
   coords2 <- structure(c(-115.98, -116.1, -99.2, -106, -122.98, 59.9, 65.73, 63.58, 54.79, 59.9),
-                       .Dim = c(5L, 2L)
+                       dim = c(5L, 2L)
   )
 
   StudyArea <- terra::vect(coords, "polygons")
@@ -1605,7 +1611,7 @@ test_that("test cache; SpatRaster attributes", {
   dPath <- file.path(tmpdir, "inputs")
 
   targetFile <- "rasterTest.tif"
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.tif"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.tif"
 
   testFun <- function(url, targetFile) {
     ras <- prepInputs(

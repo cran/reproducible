@@ -501,12 +501,10 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
 #'
 #' @rdname addTags
 #' @examples
-#' \dontrun{
 #' a <- Cache(rnorm(1))
 #' .addTagsRepo(cacheId = gsub("cacheId:", "", attr(a, "tags")),
 #'              tagKey = "status", tagValue = "processed")
 #' showCache() # last entry is the above line
-#' }
 #'
 #' @export
 .addTagsRepo <- function(cacheId, cachePath = getOption("reproducible.cachePath"),
@@ -526,30 +524,24 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
     }
 
     if (useDBI()) {
+      # Cache() passes its whole named list of connections; pick this repo's, as
+      # saveToCache()/searchInRepos() do.
+      if (is.list(conn)) conn <- conn[[cachePath]]
       if (is.null(conn)) {
         conn <- dbConnectAll(drv, cachePath = cachePath, create = FALSE)
         on.exit(DBI::dbDisconnect(conn))
       }
 
-      # This is what the next code pair of lines does
-      # dt <- data.table("cacheId" = cacheId, "tagKey" = "accessed",
-      #                 "tagValue" = as.character(Sys.time()),
-      #                 "createdDate" = as.character(Sys.time()))
-      #
-      # retry(quote(dbAppendTable(conn, CacheDBTableName(cachePath, drv), dt), retries = 15))
-      rs <- retry(retries = 250, exponentialDecayBase = 1.01, quote(
-        DBI::dbSendStatement(
-          conn,
-          paste0(
-            "insert into \"", CacheDBTableName(cachePath, drv), "\"",
-            " (\"cacheId\", \"tagKey\", \"tagValue\", \"createdDate\") values ",
-            "('", cacheId,
-            "', '", tagKey, "', '", tagValue, "', '", curTime, "')"
-          )
-        )
+      # Same insert as saveToCache(): dbAppendTable binds the values rather than
+      # pasting them into the statement. A tagValue is arbitrary user text -- a
+      # file path, a userTag, a url -- and one containing a single quote used to
+      # produce invalid SQL here. Because that failure is deterministic, retry()
+      # then re-ran it 250 times before giving up, turning one apostrophe into a
+      # multi-minute hang.
+      dt <- metadataDT(cacheId, tagKey, tagValue)
+      retry(retries = 250, exponentialDecayBase = 1.01, quote(
+        DBI::dbAppendTable(conn, CacheDBTableName(cachePath, drv), dt)
       ))
-
-      DBI::dbClearResult(rs)
     } else {
       dt <- list(
         "cacheId" = cacheId, "tagKey" = tagKey,
@@ -605,7 +597,6 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
 #'
 #' @rdname addTags
 #' @examples
-#' \dontrun{
 #' a <- Cache(rnorm(1))
 #' # Update an existing tag
 #' .updateTagsRepo(cacheId = gsub("cacheId:", "", attr(a, "tags")),
@@ -614,7 +605,6 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
 #' # Add a tag if it doesn't exist
 #' .updateTagsRepo(cacheId = gsub("cacheId:", "", attr(a, "tags")),
 #'              tagKey = "status", tagValue = "new", add = TRUE)
-#' }
 #'
 #' @export
 .updateTagsRepo <- function(cacheId, cachePath = getOption("reproducible.cachePath"),
@@ -632,6 +622,9 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
     }
     if (length(cacheId) > 1) stop(".updateTagsRepo can only handle updating 1 tag at a time")
     if (useDBI()) {
+      # Cache() passes its whole named list of connections; pick this repo's, as
+      # saveToCache()/searchInRepos() do.
+      if (is.list(conn)) conn <- conn[[cachePath]]
       if (is.null(conn)) {
         conn <- dbConnectAll(drv, cachePath = cachePath, create = FALSE)
         on.exit(DBI::dbDisconnect(conn))
@@ -643,15 +636,20 @@ dbConnectAll <- function(drv = getDrv(getOption("reproducible.drv", NULL)),
       #                 "createdDate" = as.character(Sys.time()))
       #
       # retry(quote(dbAppendTable(conn, CacheDBTableName(cachePath, drv), dt), retries = 15))
+      # glue_sql escapes the values (same idiom as rmFromCache/getHashFromDB);
+      # see the note in .addTagsRepo() -- an unescaped single quote in `tagValue`
+      # would otherwise produce invalid SQL.
+      qry <- glue::glue_sql(
+        "UPDATE {DBI::SQL(glue::double_quote(dbTabName))} SET \"tagValue\" = {tagValue}",
+        " WHERE \"cacheId\" = ({cacheId}) AND \"tagKey\" = ({tagKey})",
+        dbTabName = CacheDBTableName(cachePath, drv),
+        tagValue = as.character(tagValue),
+        cacheId = cacheId,
+        tagKey = tagKey,
+        .con = conn
+      )
       rs <- # retry(retries = 250, exponentialDecayBase = 1.01, quote(
-        DBI::dbSendStatement(
-          conn,
-          paste0(
-            "update \"", CacheDBTableName(cachePath, drv), "\"",
-            " set \"tagValue\" = '", tagValue, "' where ",
-            " \"cacheId\" = '", cacheId, "'", " AND \"tagKey\" = '", tagKey, "'"
-          )
-        )
+        DBI::dbSendStatement(conn, qry)
       # ))
       affectedAnyRows <- DBI::dbGetRowsAffected(rs) > 0
       DBI::dbClearResult(rs)
@@ -875,6 +873,31 @@ CacheDBTableName <- function(cachePath = getOption("reproducible.cachePath"),
   return(newPath)
 }
 
+## Is `conn` actually a connection to `cachePath`'s database file?
+##
+## `conn` defaults to the single global `getOption("reproducible.conn")` in most
+## of the DBI helpers, and `Cache()` may work across several `cachePath`s, so a
+## connection belonging to a *different* repo reaches these functions routinely.
+## That matters in CacheIsACache(): there, a table-name mismatch is taken as
+## evidence of a moved repository and triggers movedCache(), i.e. an
+## `ALTER TABLE ... RENAME` -- which, if `conn` simply points somewhere else,
+## silently renames the OTHER repo's table and corrupts it. A mismatch is only
+## meaningful when the connection really is this cachePath's database.
+##
+## Returns FALSE when it cannot tell (no dbname, non-file backend, error), so
+## the destructive branch stays opt-in on positive evidence.
+connIsForCachePath <- function(conn, cachePath,
+                               drv = getDrv(getOption("reproducible.drv", NULL))) {
+  connDBFile <- tryCatch(DBI::dbGetInfo(conn)$dbname, error = function(e) NULL)
+  if (is.null(connDBFile) || !is.character(connDBFile) || !nzchar(connDBFile[1])) {
+    return(FALSE)
+  }
+  expected <- tryCatch(CacheDBFile(cachePath, drv = drv, conn = conn),
+                       error = function(e) NULL)
+  if (is.null(expected)) return(FALSE)
+  isTRUE(normPath(connDBFile[1]) == normPath(expected))
+}
+
 #' @param create Logical. Currently only affects non \pkg{RSQLite} default drivers.
 #'        If `TRUE` and there is no Cache database, the function will create one.
 #'
@@ -913,7 +936,8 @@ CacheIsACache <- function(cachePath = getOption("reproducible.cachePath"), creat
       )
       tableShouldBe <- CacheDBTableName(cachePath)
       if (length(tablesInDB) == 1) {
-        if (!any(tablesInDB %in% tableShouldBe) && grepl(type, "SQLite")) {
+        if (!any(tablesInDB %in% tableShouldBe) && grepl(type, "SQLite") &&
+            connIsForCachePath(conn, cachePath, drv)) {
           warning(paste0(
             "The table in the Cache repo does not match the cachePath. ",
             "If this is because of a moved repository (i.e., files ",
@@ -1053,17 +1077,19 @@ movedCache <- function(new, old, drv = getDrv(getOption("reproducible.drv", NULL
 #' @param ... Allows `format` for backward compatibility.
 #' @return the object loaded from `file`
 #'
-#' @export
+#' @keywords internal
 loadFile <- function(file, cacheId, cachePath, # in case it needs swapCacheFormat
                      drv, conn, verbose = getOption("reproducible.verbose"), ...) {
+  ## `fe` is the format implied by the file's extension, and is compared against
+  ## the format that actually read it further down. It must be defined on BOTH
+  ## branches: previously it was set only in the `else`, so supplying `format=`
+  ## -- the only way to reach the swap-on-mismatch code -- failed with
+  ## "object 'fe' not found".
+  fe <- fileExt(file)
   if (!is.null(list(...)$format))
     cacheSaveFormat <- list(...)$format
-  else {
-    # if (is.null(cacheSaveFormat)) {
-    fe <- fileExt(file)
+  else
     cacheSaveFormat <- fe
-  # }
-  }
   qsFormats <- c(.qsFormat, .qs2Format)
   isQsAny <- cacheSaveFormat %in% qsFormats
   # isQs2 <- cacheSaveFormat %in% .qs2Format
@@ -1103,8 +1129,11 @@ loadFile <- function(file, cacheId, cachePath, # in case it needs swapCacheForma
         }
         break
       } else {
-        # if (csf %in% tail(csfs, 1))
-        stop(obj) # this will be caught by most outer calls to loadFile
+        ## Only give up once every candidate format has been tried. Stopping on
+        ## the first failure made the loop single-shot, so a file readable by a
+        ## later format in `csfs` was reported as unreadable.
+        if (csf %in% tail(csfs, 1))
+          stop(obj) # this will be caught by most outer calls to loadFile
       }
     }
     # obj <- qs2::qs_read(file = file[isQsAny], nthreads = getOption("reproducible.nThreads", 1))
@@ -1194,15 +1223,24 @@ suffixMultipleDBFiles <- function() {
 
 suffixLockFile <- function() ".lock"
 
-onlyStorageFiles <- function(files, cacheId) {
-  # files2 <- grep(gsub("\\.", "\\\\.", paste0(suffixMultipleDBFiles(), "|", suffixLockFile(), "$")),
-  #   files,
-  #   invert = TRUE, value = TRUE
-  # )
-  shouldBeFiles <- unname(sapply(.cacheSaveFormats, function(form)
-    basename(CacheStoredFile(cacheId = cacheId, cacheSaveFormat = form, readOnly = TRUE))))
-  shouldBeFiles <- paste(shouldBeFiles, collapse = "|")
-  grep(shouldBeFiles, files, value = TRUE)
+onlyStorageFiles <- function(files, cacheId, cachePath) {
+  ## `cachePath` is required, and is deliberately NOT defaulted to
+  ## getOption("reproducible.cachePath"): that option is unset whenever the
+  ## caller passes cachePath= straight to Cache(), and CacheStoredFile() then
+  ## returns character(0). The pattern became the literal
+  ## "character(0)|character(0)|character(0)", matched nothing, and
+  ## checkSameCacheId() returned nothing -- so the changed-cacheSaveFormat
+  ## recovery never fired and the entire cache silently re-computed. Requiring
+  ## the argument makes that failure impossible to reintroduce. See
+  ## test-cacheSaveFormatSwitch.R.
+  ##
+  ## CacheStoredFile() is used rather than pasting the names together, so this
+  ## follows automatically if the storage naming convention ever changes.
+  shouldBeFiles <- unname(vapply(.cacheSaveFormats, function(form)
+    basename(CacheStoredFile(cachePath = cachePath, cacheId = cacheId,
+                             cacheSaveFormat = form, readOnly = TRUE)),
+    FUN.VALUE = character(1)))
+  grep(paste(shouldBeFiles, collapse = "|"), files, value = TRUE)
 }
 
 formatCheck <- function(cachePath, cacheId, cacheSaveFormat = getOption("reproducible.cacheSaveFormat")) {
@@ -1405,7 +1443,11 @@ checkSameCacheId <- function(f) {
   sameCacheID <- grep("\\.lock$", dir(dirname(f), pattern = cacheId), invert = TRUE, value = TRUE)
   sameCacheID <- grep(paste0(paste(.cacheSaveFormats, collapse = "|"), "$"), sameCacheID, value = TRUE)
   if (!useDBI() && length(sameCacheID) > 1) {
-    sameCacheID <- onlyStorageFiles(sameCacheID, cacheId)
+    ## dirname(f) is the storage dir (cacheOutputs/), so its parent is the
+    ## cachePath. Derived from `f` rather than from the option, which is unset
+    ## when the caller passed cachePath= directly.
+    sameCacheID <- onlyStorageFiles(sameCacheID, cacheId,
+                                    cachePath = dirname(dirname(f)))
   }
   sameCacheID
 }
@@ -1451,6 +1493,9 @@ dbDisconnectAll <- function(conn) {
 #' @param x an object
 #'
 #' @return logical
+#'
+#' @examples
+#' usesPointer(1:10) # FALSE for an ordinary vector
 #'
 #' @export
 usesPointer <- function(x) {

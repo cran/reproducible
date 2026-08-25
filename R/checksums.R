@@ -57,7 +57,6 @@ utils::globalVariables(c(
 #' @rdname Checksums
 #'
 #' @examples
-#' \dontrun{
 #' modulePath <- file.path(tempdir(), "myModulePath")
 #' dir.create(modulePath, recursive = TRUE, showWarnings = FALSE)
 #' moduleName <- "myModule"
@@ -68,7 +67,6 @@ utils::globalVariables(c(
 #'
 #' ## write new CHECKSUMS.txt file
 #' Checksums(files = moduleName, modulePath, write = TRUE)
-#' }
 #'
 setGeneric("Checksums", function(path, write, quickCheck = getOption("reproducible.quickCheck", FALSE),
                                  checksumFile = identifyCHECKSUMStxtFile(path),
@@ -427,7 +425,6 @@ setMethod(
         # BUT don't use `try` for all/any digests as it is too slow to run all/any time
         fss2 <- try(eval(evalThis), silent = TRUE)
         if (is(fss2, "try-error")) {
-          browser()
           fss2 <- character(length(file))
           file <- file[nonZeroSize]
           fss2[nonZeroSize] <- eval(evalThis)

@@ -62,7 +62,12 @@ asPath.character <- function(obj, nParentDirs = 0) { # nolint
 
 #' @export
 #' @rdname Path-class
-asPath.null <- function(obj, nParentDirs = 0) { # nolint
+#' @method asPath NULL
+asPath.NULL <- function(obj, nParentDirs = 0) { # nolint
+  ## Must be `.NULL`, not `.null`: S3 dispatches on class(NULL), which is the
+  ## string "NULL", and dispatch is case-sensitive. Registered as
+  ## S3method(asPath,"NULL") -- the lowercase form was never reachable, so
+  ## asPath(NULL) raised "no applicable method" instead of returning NULL.
   return(NULL)
 }
 
@@ -70,8 +75,12 @@ asPath.null <- function(obj, nParentDirs = 0) { # nolint
 #' So, using `asPath` directly (e.g., `asPath("string", 0))`) is preferred.
 #' @export
 #' @importFrom methods new
+#' @param from A character string to coerce to a `Path` object.
+#' @param to The target class, `"Path"`.
+#' @param strict Logical; passed through by the S4 coercion machinery.
 #' @rdname Path-class
 #' @name asPath
+#' @aliases coerce,character,Path-method
 setAs(from = "character", to = "Path", function(from) {
   asPath(from, 0)
 })
@@ -138,8 +147,6 @@ copySingleFile <- function(from = NULL, to = NULL, useRobocopy = TRUE,
 
   lapply(unique(dirname(to)), checkPath, create = create)
 
-  os <- tolower(Sys.info()[["sysname"]])
-  .onLinux <- .Platform$OS.type == "unix" && unname(os) == "linux"
   if (!useFileCopy) {
     if (isWindows() && isTRUE(file.size(from) > 1e6)) {
       if (!isTRUE(unique(dir.exists(to)))) toDir <- dirname(to) # extract just the directory part
@@ -174,7 +181,7 @@ copySingleFile <- function(from = NULL, to = NULL, useRobocopy = TRUE,
       if (any(!nzchar(useFileCopy))) {
         useFileCopy <- TRUE
       }
-    } else if ((.onLinux)) { # nolint
+    } else if (isLinux()) { # nolint
       if (!identical(basename(from), basename(to))) {
         # rsync can't handle file renaming on copy
         useFileCopy <- TRUE
@@ -255,7 +262,16 @@ copyFile <- Vectorize(copySingleFile, vectorize.args = c("from", "to"))
     sn <- slotNames(object@file)
     sn <- sn[!(sn %in% c("name"))]
     fileSlotsToDigest <- lapply(sn, function(s) slot(object@file, s))
-    digFile <- .robustDigest(asPath(fileSlotsToDigest),
+    ## NB no asPath() here. These are the file slots OTHER than "name" -- byte
+    ## order, nodata value, block dimensions and so on -- not paths; "name" is
+    ## excluded just above precisely because the filename is digested separately
+    ## below, via asPath(fns, 2). Wrapping this list in asPath() asked for a
+    ## method that does not exist (asPath has methods for character and NULL
+    ## only), so .digestRasterLayer ALWAYS errored and robustDigest() -- hence
+    ## Cache() -- was broken for every raster object, in memory or file-backed.
+    ## The two sibling blocks above digest their slot lists directly; this one
+    ## now matches them.
+    digFile <- .robustDigest(fileSlotsToDigest,
                              length = length, quick = quick,
                              algo = algo
     ) # don't include object@file -- these are volatile
@@ -358,6 +374,61 @@ copyFile <- Vectorize(copySingleFile, vectorize.args = c("from", "to"))
   obj
 }
 
+#' Dump the element-by-element `preDigest` of a `Cache()` call
+#'
+#' Diagnostic for "why is my `cacheId` different here than there?" -- e.g. why a
+#' cloud cache is not shared across machines/OSs. Unlike `showSimilar` (which only
+#' reports the *closest* prior call's differences) or `dryRun`/`verbose`, this
+#' prints the **full** `name = hash` list that produced the `cacheId`, for *every*
+#' `Cache()` call (including ones constructed deep inside other packages, e.g.
+#' SpaDES.core events), so two machines' dumps can be diffed directly.
+#'
+#' Controlled by options (off by default):
+#' \describe{
+#'   \item{`reproducible.preDigestDump`}{`NULL`/`FALSE` (off); `TRUE` to emit each
+#'     call's sorted `name = hash` list via [messageCache()]; or a directory path
+#'     to write one `preDigest_<functionName>[_<n>].txt` file per call (point it at
+#'     a fresh/empty directory, then diff the directory against the other
+#'     machine's).}
+#'   \item{`reproducible.preDigestDumpPattern`}{optional regular expression matched
+#'     against the call's `.functionName`; only matching calls are dumped (e.g.
+#'     `"init|inputObjects"`).}
+#' }
+#' @param detailed_key The list returned by [CacheDigest()] (has `key`/`outputHash`
+#'   and `preDigest`).
+#' @param .functionName The function name for this `Cache()` call.
+#' @param dump,pattern,verbose Resolved from the options above.
+#' @return `invisible(NULL)`, called for its side effect.
+#' @keywords internal
+#' @rdname dumpPreDigest
+.dumpPreDigest <- function(detailed_key, .functionName,
+                           dump = getOption("reproducible.preDigestDump", NULL),
+                           pattern = getOption("reproducible.preDigestDumpPattern", NULL),
+                           verbose = getOption("reproducible.verbose", 1)) {
+  if (is.null(dump) || isFALSE(dump)) return(invisible())
+  fn <- paste(.functionName, collapse = "")
+  if (!is.null(pattern) && !isTRUE(grepl(pattern, fn))) return(invisible())
+  pd <- unlist(detailed_key[["preDigest"]])
+  if (length(pd)) pd <- pd[order(names(pd))]
+  key <- detailed_key[["key"]]
+  if (is.null(key)) key <- detailed_key[[1]]
+  lines <- c(paste0("# ", fn, "  cacheId=", key),
+             sprintf("%s = %s", names(pd), as.character(pd)))
+  if (is.character(dump)) {
+    checkPath(dump, create = TRUE)
+    safe <- gsub("[^A-Za-z0-9._-]+", "_", fn)
+    f <- file.path(dump, paste0("preDigest_", safe, ".txt"))
+    i <- 1L
+    while (file.exists(f)) {                 # repeated calls to the same fn within a run
+      f <- file.path(dump, sprintf("preDigest_%s_%d.txt", safe, i)); i <- i + 1L
+    }
+    writeLines(lines, f)
+  } else {
+    messageCache(paste(lines, collapse = "\n"), verbose = verbose)
+  }
+  invisible()
+}
+
 #' @keywords internal
 
 #' @keywords internal
@@ -365,7 +436,10 @@ nextNumericName <- function(string) {
   theExt <- fileExt(string)
   saveFilenameSansExt <- filePathSansExt(string)
   finalNumericPattern <- "_[[:digit:]]+$"
-  allSimilarFilesInDir <- dir(dirname(saveFilenameSansExt), pattern = basename(saveFilenameSansExt))
+
+  fns <- dir(dirname(saveFilenameSansExt), pattern = basename(saveFilenameSansExt))
+  allSimilarFilesInDir <- fns[grepl(paste0("^", basename(saveFilenameSansExt), "(_[0-9]+)?$"),
+                                    sub("\\..*$", "", fns))]
   allSimilarFilesInDirSansExt <- if (length(allSimilarFilesInDir) == 0) {
     unique(saveFilenameSansExt)
   } else {
@@ -560,6 +634,10 @@ unwrapSpatVector <- function(obj) {
 #' @param x cached object
 #'
 #' @return logical
+#'
+#' @examples
+#' # An object not returned from Cache is not "updated"
+#' isUpdated(1:10)
 #'
 #' @export
 isUpdated <- function(x) {

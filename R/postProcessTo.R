@@ -141,8 +141,7 @@
 #'   or `terra::writeRaster` (for `writeTo`) and not used for `cropTo`, as well `postProcess`'s
 #'   `rasterToMatch` and `studyArea` arguments (see below). Commonly used arguments might be
 #'   `method`, `touches`, and `datatype`. If `filename` is passed, it will be ignored; use
-#'   `writeTo = `. If `reproducible.gdalwarp = TRUE`, then these will be passed to the
-#'   `gdal*` functions. See them for details.
+#'   `writeTo = `.
 #' @inheritParams Cache
 #'
 #' @details
@@ -193,18 +192,42 @@ postProcessTo <- function(from, to,
           on.exit(terra::terraOptions(memfrac = origMemFrac))
         }
       }
+      # Cap terra per-raster memory for the duration of this call. On high-RAM
+      # machines this is a much bigger speedup than any pipeline restructuring
+      # (~45% faster, ~3x less peak RSS on the LCC benchmark). NULL = disabled.
+      # IMPORTANT: only apply if the user hasn't already set memmax themselves.
+      # terra treats memmax as "ignored" when NA / NULL / <= 0 (default is -1),
+      # so a positive finite value means the user opted in deliberately and we
+      # must respect it -- mirrors the leaveOnDisk / memfrac handling above.
+      .tmMax <- getOption("reproducible.terraMemmax", NULL)
+      if (!is.null(.tmMax) && is.numeric(.tmMax) && is.finite(.tmMax) && .tmMax > 0) {
+        co <- capture.output(.origMemmax <- terra::terraOptions()$memmax)
+        .userSetMemmax <- !is.null(.origMemmax) && !is.na(.origMemmax) &&
+          is.numeric(.origMemmax) && is.finite(.origMemmax) && .origMemmax > 0
+        if (!.userSetMemmax) {
+          terra::terraOptions(memmax = .tmMax)
+          on.exit(terra::terraOptions(memmax = .origMemmax), add = TRUE)
+        }
+      }
     }
 
     messagePreProcess("Running `postProcessTo`", verbose = verbose, verboseLevel = 0)
     .message$IndentUpdate()
-    if (isTRUE(is.character(from))) {
-      fe <- fileExt(from)
-      if (fe %in% "shp") {
-        shpFilename <- gdalTransform(from, cropTo, projectTo, maskTo, writeTo)
-        return(shpFilename)
-      }
-    }
     fromOrig <- from # may need it later
+    # Capture source datatype + factor flag while `from` may still be file-backed.
+    # These are the only cheap, reliable signals (terra::datatype() reads GDAL
+    # metadata in O(1); terra::is.factor() is also O(1)). minmax / value scans
+    # are unreliable or expensive. Used below to keep categorical inputs from
+    # being silently bilinear-projected to float (which both bloats storage 4x
+    # and invents values that don't exist in the source's level scheme).
+    origDatatype <- tryCatch(
+      if (.isGridded(from)) terra::datatype(from)[1] else "",
+      error = function(e) ""
+    )
+    origIsFactor <- tryCatch(
+      if (.isGridded(from)) isTRUE(terra::is.factor(from)[1]) else FALSE,
+      error = function(e) FALSE
+    )
     # ASSERTION STEP
     postProcessToAssertions(from, to, cropTo, maskTo, projectTo)
 
@@ -248,43 +271,7 @@ postProcessTo <- function(from, to,
       }
     }
 
-    couldDoGDAL <- .isGridded(from) && .isVector(maskTo) && .isGridded(projectTo)
-    stillNeed <- TRUE
-
-    if (isTRUE(getOption("reproducible.gdalwarp", FALSE)) && couldDoGDAL) {
-      messagePreProcess("option(reproducible.gdalwarp = TRUE) is now defunct; passing to postProcessTo...")
-      # stillNeed <- FALSE
-      # #############################################################
-      # # project resample mask sequence ################################
-      # #############################################################
-      # messagePreProcess("using sf::gdal_utils('warp') because options(\"reproducible.gdalwarp\" = TRUE) ...", appendLF = TRUE, verbose = verbose)
-      # st <- Sys.time()
-      #
-      # withCallingHandlers(
-      #   tryCatch({
-      #     from <- gdalProject(fromRas = from, toRas = projectTo, verbose = verbose, ...)
-      #     from <- gdalResample(fromRas = from, toRas = projectTo, verbose = verbose, ...)
-      #     if (.isGridded(maskTo)) { # won't be used at the moment because couldDoGDAL = FALSE for gridded
-      #       from <- maskTo(from = from, maskTo = maskTo, verbose = verbose, ...)
-      #     } else {
-      #       from <- gdalMask(fromRas = from, maskToVect = maskTo, writeTo = writeTo, verbose = verbose, ...)
-      #     }
-      #   }, error = function(e) {
-      #     stillNeed <<- TRUE
-      #     couldDoGDAL <<- FALSE
-      #     message("Attempted to use gdal* functions, but errors occured; trying without gdal*...")
-      #   }),
-      #   warning = function(w) {
-      #     if (any(grepl("transformer options does not support option NUM_THREADS", w$message)))
-      #       invokeRestart("muffleWarning")
-      #   })
-      #   # from <- setMinMax(from)
-
-    } # else {
-
-    if (stillNeed) {
-      if (couldDoGDAL)
-        message("Try setting options('reproducible.gdalwarp' = TRUE) to use a different, possibly faster, algorithm")
+    {
       #############################################################
       # crop project mask sequence ################################
       #############################################################
@@ -293,7 +280,19 @@ postProcessTo <- function(from, to,
       #   errors and slivers
       if (!(isPolygons(from) && isPolygons(projectTo) && identical(cropTo, projectTo)))
         from <- cropTo(from, cropTo, needBuffer = TRUE, verbose = verbose, ..., overwrite = overwrite) # crop first for speed
-      from <- projectTo(from, projectTo, verbose = verbose, ..., overwrite = overwrite) # need to project with edges intact
+      # For factor inputs, force nearest-neighbour resampling so projection
+      # preserves the source's categorical values (no invented in-between values).
+      # Only inject if the caller hasn't supplied `method` themselves.
+      .dotsNames <- ...names()
+      .injectMethodNear <- origIsFactor && !"method" %in% .dotsNames
+      # NB: `projectTo` is also the name of a postProcessTo() parameter, so it
+      # shadows the function within this scope -- pass the function name as a
+      # string so do.call()/match.fun() finds the function, skipping the arg.
+      from <- do.call("projectTo", c(
+        list(from = from, projectTo = projectTo, verbose = verbose, overwrite = overwrite),
+        list(...),
+        if (.injectMethodNear) list(method = "near")
+      )) # need to project with edges intact
       from <- maskTo(from, maskTo, verbose = verbose, ..., overwrite = overwrite)
       from <- cropTo(from, cropTo, needBuffer = FALSE, verbose = verbose, ..., overwrite = overwrite) # need to recrop to trim excess pixels in new projection
 
@@ -310,10 +309,21 @@ postProcessTo <- function(from, to,
         from <- keepOrigGeom(from, fromOrig)
 
       # WRITE STEP
-      from <- writeTo(
-        from, writeTo, overwrite, isStackHere, isBrickHere, isRasterHere, isSpatRasterHere,
-        ...
-      )
+      # For factor inputs, preserve the source's GDAL datatype on write (e.g.
+      # INT1U) instead of letting terra default to FLT4S -- that's a 4x storage
+      # / I/O blowup on a 1-byte categorical. Only inject if the caller hasn't
+      # supplied `datatype` and we captured a non-empty source datatype.
+      .injectDatatype <- origIsFactor && nzchar(origDatatype) &&
+        !"datatype" %in% ...names()
+      # `writeTo` is also a parameter name (the output path) -- string keeps
+      # do.call() looking up the function rather than the local binding.
+      from <- do.call("writeTo", c(
+        list(from = from, writeTo = writeTo, overwrite = overwrite,
+             isStack = isStackHere, isBrick = isBrickHere,
+             isRaster = isRasterHere, isSpatRaster = isSpatRasterHere),
+        list(...),
+        if (.injectDatatype) list(datatype = origDatatype)
+      ))
 
     }
 
@@ -1152,10 +1162,14 @@ writeTo <- function(from, writeTo, overwrite = getOption("reproducible.overwrite
             ## and `terra` can't overwrite it even if `overwrite = TRUE`
             ## this can happen when multiple modules touch the same object
             if (!any(file.exists(writeTo))) {
-              from <- terra::writeRaster(from,
-                                         filename = writeTo, overwrite = FALSE,
-                                         datatype = datatype
-              )
+              ## NUM_THREADS=1: a default write allocates a GDAL thread pool sized
+              ## to the core count that is never released, which makes any later
+              ## fork() (e.g. tiling) deadlock. `datatype = NULL` together with
+              ## `gdal =` throws Rcpp::not_compatible in terra, so drop the NULL.
+              wrArgs <- list(from, filename = writeTo, overwrite = FALSE,
+                             gdal = "NUM_THREADS=1")
+              if (!is.null(datatype)) wrArgs$datatype <- datatype
+              from <- do.call(terra::writeRaster, wrArgs)
               writeDone <- TRUE
             } else {
               stop("File can't be unlinked for overwrite.")
@@ -1604,16 +1618,14 @@ isGeomType <- function(geom, type) {
 #' `-dstnodata = NA`, and `-overwrite`.
 #'
 #' @details
-#' These three functions are used within `postProcessTo`, in the sequence:
-#' `gdalProject`, `gdalResample` and `gdalMask`, when `from` and `projectTo` are `SpatRaster` and
-#' `maskTo` is a `SpatVector`, but only if `options(reproducible.gdalwarp = TRUE)` is set.
-#'
-#' This sequence is a slightly different order than the sequence when `gdalwarp = FALSE` or
-#' the arguments do not match the above. This sequence was determined to be faster and
-#' more accurate than any other sequence, including running all three steps in one
-#' `gdalwarp` call (which `gdalwarp` can do). Using one-step `gdalwarp` resulted in
-#' very coarse pixelation when converting from a coarse resolution to fine resolution, which
-#' visually was inappropriate in test cases.
+#' These three functions were an alternative sequence
+#' (`gdalProject`, `gdalResample`, `gdalMask`) for the `from` + `projectTo`
+#' `SpatRaster` / `maskTo` `SpatVector` case in `postProcessTo`. The sequence
+#' was determined to be faster and more accurate than any other ordering,
+#' including running all three steps in one `gdalwarp` call (one-step
+#' `gdalwarp` resulted in very coarse pixelation when converting from a
+#' coarse resolution to fine resolution). They are retained for reference
+#' only; the live `postProcessTo` path no longer dispatches to them.
 #'
 #' @export
 #' @example inst/examples/example_postProcessTo.R
@@ -1890,115 +1902,6 @@ keepOrigGeom <- function(newObj, origObj) {
     }
   }
   newObj
-}
-
-detectThreads <- function(threads = getOption("reproducible.gdalwarpThreads", 2)) {
-  isNotNumThreads <- !is.numeric(threads)
-  lenNumThreadsNot1 <- length(threads) > 1
-  isNAThreads <- all(is.na(threads))
-  isNULLThreads <- is.null(threads)
-  if (isNULLThreads) {
-    threads <- 1L
-  } else {
-    if (isNotNumThreads || isNAThreads || lenNumThreadsNot1) {
-      if (isNotNumThreads)
-        threads <- 2L
-      if (lenNumThreadsNot1)
-        threads <- threads[1]
-      if (isNAThreads)
-        threads <- 1L
-    } else {
-      if (threads < 1) {
-        threads <- 1L
-      } else {
-        .requireNamespace("parallel", stopOnFALSE = TRUE)
-        detCors <- parallel::detectCores()
-        if (threads > detCors)
-          threads <- detCors - 1
-      }
-    }
-  }
-
-  threads
-}
-
-addDataType <- function(opts, fromRas, ...) {
-  hasDatatype <- which(...names() %in% "datatype")
-  datatype <- if (length(hasDatatype)) ...elt(hasDatatype) else {
-    assessDataType(fromRas, type = "GDAL")
-  }
-  if (!is.null(datatype)) {
-    datatype <- switchDataTypes(datatype, type = "GDAL")
-    opts <- c(opts, "-ot", datatype)
-  }
-  opts <- unname(opts)
-  opts
-}
-
-gdalTransform <- function(from, cropTo, projectTo, maskTo, writeTo, verbose) {
-  messagePreProcess("running gdalTransform ...", appendLF = FALSE, verbose = verbose)
-  st <- Sys.time()
-  tf4 <- tempfile(fileext = ".prj")
-  on.exit(unlink(tf4), add = TRUE)
-  wkt1 <- sf::st_crs(projectTo)$wkt
-  cat(wkt1, file = tf4)
-  tf <- tempfile(fileext = ".shp")
-  tf2 <- tempfile(fileext = ".shp")
-  # tf3 <- tempfile(fileext = ".shp")
-  if (!sf::st_crs(projectTo) == sf::st_crs(maskTo)) {
-    stop("maskTo and projectTo must have the same crs")
-  }
-  # prjFile <- dir(dirname(from), pattern = paste0(basename(tools::file_path_sans_ext(from)), ".prj"), full.names = TRUE)
-  # maskToInFromCRS <- terra::project(maskTo, prjFile)
-  # terra::writeVector(maskToInFromCRS, filename = tf3, overwrite = TRUE)
-  # system.time(sf::gdal_utils(util = "vectortranslate", source = "C:/Eliot/GitHub/Edehzhie/modules/fireSense_dataPrepFit/data/NFDB_poly_20210707.shp",
-  #                        destination = tf2, options =
-  #                          c(# "-t_srs", tf4,
-  #                            "-clipdst", tf3, "-overwrite"
-  #                          )))
-  # system.time(gdal_utils(util = "vectortranslate",
-  #                        source = tf2,
-  #                        destination = tf,
-  #                        options =
-  #                          c("-t_srs", tf4,
-  #                            # "-clipdst", tf2,
-  #                            "-overwrite"
-  #                          )))
-  #
-  terra::writeVector(maskTo, filename = tf2)
-  # system.time(
-    sf::gdal_utils(util = "vectortranslate", source = "C:/Eliot/GitHub/Edehzhie/modules/fireSense_dataPrepFit/data/NFDB_poly_20210707.shp",
-                             destination = tf, options =
-                               c("-t_srs", tf4,
-                                 "-clipdst", tf2, "-overwrite"
-                               ))# )
-  messagePreProcess(messagePrefixDoneIn,
-                    format(difftime(Sys.time(), st), units = "secs", digits = 3),
-                    verbose = verbose)
-  tf
-}
-
-updateDstNoData <- function(opts, fromRas) {
-  hasDashOT <- which(opts %in% "-ot")
-  valForNoData <- MaxVals[[switchDataTypes(opts[hasDashOT + 1], "writeRaster")]]
-  hasMM <- terra::hasMinMax(fromRas)
-  if (!isTRUE(all(hasMM)))
-    fromRas <- terra::setMinMax(fromRas)
-  minmaxRas <- terra::minmax(fromRas)
-  if (any(minmaxRas[2, ] >= valForNoData)) {
-    valForNoData <- MinVals[[switchDataTypes(opts[hasDashOT + 1], "writeRaster")]]
-    if (any(minmaxRas[1, ] <= valForNoData))
-      valForNoData <- NA
-  }
-  valForNoData <- as.character(valForNoData)
-  valForNoData
-  hasDstNoData <- which(opts %in% "-dstnodata")
-  va <- try(valForNoData)
-  if (length(va) == 0) browser()
-  if (is(va, "try-error")) browser()
-
-  opts[hasDstNoData + 1] <- va
-  opts
 }
 
 addDotArgsInner <- function(ll, fun, class, ...) {

@@ -8,13 +8,6 @@ skip_if_no_token <- function() {
   testthat::skip_if_not(googledrive::drive_has_token(), "No Drive token")
 }
 
-## NOTE: needs to be called after testInit("googledrive", needGoogleDriveAuth = TRUE)
-skip_if_service_account <- function() {
-  ## service accounts cannot upload to standard drive folders (no quota)
-  testthat::skip_if_not(!grepl("gserviceaccount", googledrive::drive_user()$emailAddress),
-                        message =  "Using service account")
-}
-
 ## Run `expr` and convert transient upstream HTTP/network errors into a skip
 ## so flaky CDN behaviour (e.g. GitHub raw returning 5xx during a request)
 ## does not surface as a test FAIL. Non-transient errors propagate unchanged.
@@ -27,6 +20,10 @@ skip_if_service_account <- function() {
   "Connection reset by peer", "Connection refused",
   "TLS connect error", "SSL connect error",
   "Recv failure", "Resolving timed out",
+  # httr2::req_perform_connection() (the streaming download path, .dlHttr2Stream)
+  #   surfaces a transient connection failure with these messages, which the
+  #   curl-style phrases above don't cover.
+  "Failed to perform HTTP request", "cannot open the connection",
   sep = "|"
 )
 
@@ -48,10 +45,22 @@ skip_on_transient_http <- function(expr) {
 ## stream). Returns the result of `expr` so the caller can chain assertions
 ## on it. Non-transient warnings are re-emitted so they remain visible in
 ## test output instead of being silently muffled.
+## Deliberately does NOT match a bare "GDAL error". GDAL appends "(GDAL error N)"
+## to nearly every diagnostic it emits, including ones that must stay red -- a
+## 404, "Cannot open file", a permissions problem -- and including purely local
+## configuration noise such as "PROJ: file is not a database (GDAL error 1)".
+## Matching it meant any GDAL complaint at all was reported as a transient
+## upstream failure and the test silently skipped. Match the actual transient
+## signatures instead.
 .transientStreamPattern <- paste(
+  ## truncated or failed streaming reads of a remote raster
   "TIFFFillTile", "TIFFReadEncodedTile", "IReadBlock failed",
-  "GDAL error", "HTTP 5\\d\\d", "Bad Gateway",
-  "Service Unavailable", "Gateway Timeout",
+  ## server-side transients (5xx only -- 4xx means we asked for the wrong thing)
+  "HTTP response code: 5\\d\\d", "HTTP 5\\d\\d",
+  "Bad Gateway", "Service Unavailable", "Gateway Timeout",
+  ## transport-level transients
+  "Connection timed out", "Connection reset", "Could not resolve host",
+  "Operation timed out", "SSL connection timeout",
   sep = "|"
 )
 
@@ -85,37 +94,28 @@ skip_if_transient_stream_warnings <- function(expr) {
   invisible(result)
 }
 
-skip_if_service_account_releaseVer_NotLinux <- function() {
-  ## Service accounts (e.g. eliot-githubauthentication@...gserviceaccount.com)
-  ## have no Drive quota on user-owned folders, so they cannot complete the
-  ## upload-and-roundtrip path these tests exercise. We gate those tests on:
-  ##   (a) we're actually running unattended (CI or R CMD check non-interactive)
-  ##       AND the token currently in use IS a service account, AND
-  ##   (b) the runner is not the supported Linux/release combination.
+skip_if_not_releaseVer_Linux <- function() {
+  ## These tests do real Google Drive upload round-trips. They are slow, and
+  ## several CI legs hitting the same Drive folder at once can race with each
+  ## other, so they run on exactly one runner: Linux on the release R.
   ##
   ## R_VERSION_LABEL is a CI-only signal the team's runners set to declare
   ## "I am a release R job". A local R CMD check won't have it set, and
-  ## absence MUST NOT trigger a skip — only an explicit non-"release" value
-  ## should. Without this guard, every local `R CMD check` against a stored
-  ## service-account token skipped these tests for no good reason.
+  ## absence MUST NOT trigger a skip -- only an explicit non-"release" value
+  ## should, so local runs still exercise these tests.
 
-  on_ci    <- isTRUE(as.logical(Sys.getenv("CI", "false")))
-  isAuto   <- !interactive() || on_ci
-  isSA     <- isAuto && grepl(
-                "gserviceaccount",
-                googledrive::drive_user()$emailAddress)
   notLinux <- Sys.info()[["sysname"]] != "Linux"
   verLabel <- Sys.getenv("R_VERSION_LABEL")
   notRelease <- nzchar(verLabel) && verLabel != "release"
 
-  skip <- isSA && (notLinux || notRelease)
+  skip <- notLinux || notRelease
 
   if (requireNamespace("covr", quietly = TRUE) && covr::in_covr()) {
     skip <- FALSE
   }
   testthat::skip_if(
     skip,
-    "Service-account token + non-Linux or non-release R: skipping Drive upload tests"
+    "Drive upload tests run only on the Linux/release-R runner"
   )
 }
 
@@ -183,21 +183,67 @@ testInit <- function(libraries = character(), ask = FALSE, verbose, tmpFileExt =
       skip("SKIP_GAUTH=true; skipping Google Drive tests")
     if (isNamespaceLoaded("googledrive"))
       if ((!googledrive::drive_has_token())) {
+        ## Prefer a real user OAuth token when one is available.
+        ##
+        ## A service account has no Drive quota on user-owned folders: it
+        ## authenticates fine but cannot complete an upload round-trip, so the
+        ## Drive tests start and then stop part-way. Nothing fails loudly --
+        ## covr does not fail on test errors and prints no skip summary -- so
+        ## those code paths just silently show 0 coverage (CacheGeo() sat at
+        ## 0/176 lines this way). A user token carries the user's own quota.
+        ##
+        ## GDRIVE_OAUTH_TOKEN is a path to a serialized token, set by the
+        ## reusable workflow when the GOOGLEDRIVE_AUTH secret holds one (see
+        ## PredictiveEcology/actions); locally, point it at your own saveRDS'd
+        ## token. Falls through to the service-account path below when unset or
+        ## unreadable, so this is a no-op until the secret is switched over.
+        oauthTokenFile <- Sys.getenv("GDRIVE_OAUTH_TOKEN")
+        if (nzchar(oauthTokenFile) && file.exists(oauthTokenFile)) {
+          tok <- tryCatch(readRDS(oauthTokenFile), error = function(e) {
+            message("GDRIVE_OAUTH_TOKEN could not be read: ", conditionMessage(e))
+            NULL
+          })
+          if (!is.null(tok)) {
+            ## Drop the token's own cache_path before using it. drive_auth()
+            ## writes the refreshed token back to that path, which is wherever
+            ## the token was MINTED (e.g. ~/.secret on a dev machine). On a CI
+            ## runner that directory does not exist, the write fails, and gargle
+            ## surfaces it as the maximally unhelpful "Can't get Google
+            ## credentials" -- indistinguishable from having no credential at
+            ## all. A runner should not be persisting a credential to disk
+            ## anyway, so this is the right behaviour regardless.
+            tok$cache_path <- NULL
+            tryCatch(googledrive::drive_auth(token = tok),
+                     error = function(e)
+                       message("GDRIVE_OAUTH_TOKEN was not usable: ", conditionMessage(e)))
+          }
+        }
+      }
+    if (isNamespaceLoaded("googledrive"))
+      if ((!googledrive::drive_has_token())) {
         if (!nzchar(Sys.getenv("GOOGLEDRIVE_AUTH"))) {
           Sys.setenv("GOOGLEDRIVE_AUTH" = "~/genial-cycling-408722-788552a3ecac.json")
         }
         gauthEnv <- Sys.getenv("GOOGLEDRIVE_AUTH")
         if (nzchar(gauthEnv)) {
-          if (file.exists(gauthEnv)) {
-            ## Service-account credentials can be revoked at Google's end
-            ## (key rotated, SA disabled, etc.). drive_auth() converts the
-            ## underlying HTTP 400 / invalid_grant into a generic "Can't get
-            ## Google credentials" abort, which turns every Drive-using test
-            ## into an ERROR instead of a SKIP. Swallow it so the
-            ## skip_if_no_token() below cleanly skips instead.
-            tryCatch(googledrive::drive_auth(path = gauthEnv),
-                     error = function(e) invisible(NULL))
-          }
+          ## drive_auth() -> gargle::credentials_service_account() accepts
+          ## either a JSON file path or the JSON contents themselves
+          ## (anything jsonlite::fromJSON accepts as `txt`), so pass the
+          ## env var through as-is. On GHA the secret holds JSON content;
+          ## locally it's typically a path.
+          ##
+          ## Service-account credentials can be revoked at Google's end
+          ## (key rotated, SA disabled, etc.). drive_auth() converts the
+          ## underlying HTTP 400 / invalid_grant into a generic "Can't get
+          ## Google credentials" abort, which turns every Drive-using test
+          ## into an ERROR instead of a SKIP. Swallow it so the
+          ## skip_if_no_token() below cleanly skips instead.
+          ## Report the reason rather than discarding it: a revoked or
+          ## malformed credential is otherwise indistinguishable from "no
+          ## credential configured", and the tests just skip in silence.
+          tryCatch(googledrive::drive_auth(path = gauthEnv),
+                   error = function(e)
+                     message("GOOGLEDRIVE_AUTH was not usable: ", conditionMessage(e)))
         }
       }
 
@@ -500,13 +546,47 @@ crsToUse <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84"
   )
 }
 
-theRasterTests <- "https://github.com/tati-micheletti/host/raw/master/data/"
+theRasterTests <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/"
+
+## The Canadian ecozones shapefile, cropped for testing. The upstream source
+## (sis.agr.gc.ca) is a third-party federal server that has failed CI
+## intermittently -- the same class of unavailability that got this package
+## archived from CRAN -- so a simplified copy is hosted with the other fixtures.
+## Same 25 features, same 7 fields, same CRS and same internal layout
+## (Ecozones/ecozones.*) as upstream; geometry simplified from 115,300 vertices
+## to 1,184, which takes it from 1.44 MB to 15 kB. Also shipped at
+## inst/ex/ecozone_shp.zip for provenance and offline use.
+theEcozoneUrl <- paste0(theRasterTests, "ecozone_shp.zip")
+theNFDBpointUrl <- paste0(theRasterTests, "NFDB_point_small.zip")
+
+## A tiny stand-in for the 215 MB SCANFI tif on ftp.maps.canada.ca. Same CRS
+## (NAD_1983_Canada_Lambert), same 30 m resolution and same INT1U type, 1024x1024
+## with 128 px internal tiles and a full overview pyramid -- so it is a genuine
+## COG and the windowed /vsicurl/ read is exercised for real, not stubbed. The
+## values are constant, which is why it compresses to ~6 kB (225 MB -> 6 kB).
+## Also at inst/ex/SCANFI_small.tif for provenance.
+theCOGUrl <- paste0(theRasterTests, "SCANFI_small.tif")
+
+## A directory listing, served by jsDelivr out of this repo's own `inst/ex`.
+## `prepInputs(url = <a directory>)` needs a real index page to parse, and
+## GitHub cannot provide one: the file browser at github.com/.../tree/... is a
+## React app whose markup no href parser can read, and raw.githubusercontent
+## does not list directories at all. The CDN is what makes a GitHub-hosted
+## folder listable, and it serves the files from the same base url.
+##
+## Pinned to an immutable commit rather than a branch, so the listing cannot
+## change under the test. Update the SHA only when the fixtures themselves move.
+theDirListingSHA <- "795d6ca71fd4d53754c78ddcc440afc2f9648f83"
+theDirListingUrl <- paste0(
+  "https://cdn.jsdelivr.net/gh/PredictiveEcology/reproducible@",
+  theDirListingSHA, "/inst/ex/"
+)
 theRasterTestFilename <- function(pre = "", suff = "") {
   paste0(pre, "rasterTest.", suff)
 }
-theRasterTestZip <- theRasterTestFilename(theRasterTests, "zip") # "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.zip"
-theRasterTestRar <- theRasterTestFilename(theRasterTests, "rar") # "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.rar"
-theRasterTestTar <- theRasterTestFilename(theRasterTests, "tar") # "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.tar"
+theRasterTestZip <- theRasterTestFilename(theRasterTests, "zip") # "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.zip"
+theRasterTestRar <- theRasterTestFilename(theRasterTests, "rar") # "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.rar"
+theRasterTestTar <- theRasterTestFilename(theRasterTests, "tar") # "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.tar"
 
 
 runTestsWithTimings <- function(nameOfOuterList = "ff", envir = parent.frame(), authorizeGoogle = FALSE) {
@@ -554,13 +634,88 @@ expect_match_noSlashN <- function(object, regexp, ...) {
 
 }
 
-googleSetupForUseCloud <- function(cloudFolderID, tmpdir, tmpCache) {
-  testsForPkgs <- "testsForPkgs"
-  if (isTRUE(tryCatch(googledrive::drive_ls(testsForPkgs), error = function(e) TRUE))) {
-    testsForPkgsDir <- retry(quote(googledrive::drive_mkdir(name = testsForPkgs)))
-    on.exit2(googledrive::drive_rm(testsForPkgsDir))
+## Drive layout for the test suite:
+##
+##   testsForPkgs/                        <- stable parent, NEVER deleted
+##     run-<GHA run>-<job>-<rnd>/         <- one per test SESSION, removed on teardown
+##       <per-test working folders>
+##
+## The suite originally used "testsForPkgs" itself as the working root and
+## deleted it wholesale on teardown. Local cachePaths are random, and so are the
+## per-test working folders -- but their shared *parent* was not, so the first
+## job to finish destroyed every concurrent job's workspace mid-run. With 8
+## R-CMD-check matrix legs plus the coverage job all starting together, that
+## surfaced as drive_rm() 404s ("File not found") and as uploads being skipped
+## because another job had already put the object there.
+##
+## Session folders are nested rather than sitting at the Drive root, so the root
+## does not accumulate one folder per run. Their names carry the GHA run and job
+## when available, so anything left behind by a cancelled run (which cannot run
+## its own teardown) is traceable; the random suffix keeps concurrent local runs
+## apart too.
+
+## The stable parent. Fetched if it exists, created once if not, and never
+## removed -- deleting it is precisely the bug described above.
+.cloudTestParent <- local({
+  dir <- NULL
+  function() {
+    stillThere <- !is.null(dir) && isTRUE(tryCatch({
+      googledrive::drive_get(id = dir$id); TRUE
+    }, error = function(e) FALSE))
+    if (!stillThere) {
+      found <- tryCatch(googledrive::drive_get(path = "testsForPkgs/"),
+                        error = function(e) NULL)
+      dir <<- if (!is.null(found) && NROW(found) > 0) {
+        ## Concurrent jobs can each create one before either sees the other;
+        ## settling on the first keeps every job in the same place.
+        found[1, ]
+      } else {
+        retry(quote(googledrive::drive_mkdir(name = "testsForPkgs")))
+      }
+    }
+    dir
   }
+})
+
+.cloudTestRootName <- local({
+  nm <- NULL
+  function() {
+    if (is.null(nm)) {
+      tag <- paste(Filter(nzchar, c(Sys.getenv("GITHUB_RUN_ID"), Sys.getenv("GITHUB_JOB"))),
+                   collapse = "-")
+      nm <<- paste0("run-", if (nzchar(tag)) paste0(tag, "-") else "", rndstr(1, 6))
+    }
+    nm
+  }
+})
+
+## This session's working folder, inside the stable parent.
+##
+## Self-healing on purpose: googleSetupForUseCloud() removes it in its teardown,
+## so a later test_that() in the same session finds it gone. Without the
+## existence check, drive_mkdir(path = <deleted folder>) fails, retries five
+## times and reports "Failed after 5 attempts". (The old fixed-name code got
+## this right by accident, re-creating "testsForPkgs" whenever it was missing.)
+.cloudTestRoot <- local({
+  dir <- NULL
+  function() {
+    stillThere <- !is.null(dir) && isTRUE(tryCatch({
+      googledrive::drive_get(id = dir$id); TRUE
+    }, error = function(e) FALSE))
+    if (!stillThere) {
+      dir <<- retry(quote(googledrive::drive_mkdir(name = .cloudTestRootName(),
+                                                   path = .cloudTestParent())))
+    }
+    dir
+  }
+})
+
+googleSetupForUseCloud <- function(cloudFolderID, tmpdir, tmpCache) {
+  testsForPkgsDir <- .cloudTestRoot()
   on.exit2({
+    ## Teardown is best-effort: removing this session's own root takes its
+    ## subfolders with it, and a 404 here means something already went. Never
+    ## fail a test on cleanup.
     try(googledrive::drive_rm(testsForPkgsDir), silent = TRUE)
     try(googledrive::drive_rm(cloudFolderID), silent = TRUE)
     try(googledrive::drive_rm(cloudFolderFromCacheRepo(tmpdir)), silent = TRUE)

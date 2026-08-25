@@ -1,5 +1,8 @@
 #' Alternative to `prepInputs` that can use Spatial Tiles stored locally or on Google Drive
 #'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
 #' Downloads, processes and optionally uploads a `SpatRaster` object through a tiling intermediary.
 #' If the original `url` is for a very large object, but `to` is a relatively small subset
 #' of the area represented by the spatial file at `url`, then this function will
@@ -22,7 +25,22 @@
 #' @param doUploads Logical. Whether to upload processed tiles.
 #'   Default is `getOption("reproducible.prepInputsDoUploads", FALSE)`.
 #' @param tileGrid Either length 3 character string, such as "CAN", to be sent to `geodata::gadm(...)`
-#'   or an actual `SpatVector` object with a grid of polygons
+#'   or an actual `SpatVector` object with a grid of polygons.
+#'
+#'   When a character code is used, the GADM boundaries must be downloaded, and
+#'   `geodata` requires somewhere to put them. That location is resolved in this
+#'   order, preferring somewhere persistent so the download happens only once:
+#'   \enumerate{
+#'     \item `geodata::geodata_path()`, if the user has configured one;
+#'     \item `getOption("reproducible.destinationPathShared")` (or its
+#'       deprecated alias `reproducible.inputPaths`), the option intended for
+#'       large files reused across projects;
+#'     \item `getOption("reproducible.inputPath")`, the package default, which
+#'       is under `tempdir()` and so is re-downloaded each session.
+#'   }
+#'   If the download cannot be completed -- no path, server outage, no network --
+#'   a warning is issued and a fixed Canada-wide extent is used instead, which
+#'   may not match the area of interest.
 #' @param numTiles Integer. Number of tiles to generate. Optional.
 #' @param plot.grid Logical. Whether to plot the tile grid and area of interest. Default is `FALSE`.
 #' @param purge Logical or Integer. `0/FALSE` (default) keeps existing `CHECKSUMS.txt` file and
@@ -247,6 +265,26 @@ prepInputsWithTiles <- function(targetFile, url, destinationPath,
 
   rfull
 }
+## mclapply() signals a dead worker by returning a try-error for EVERY value
+## that worker was given, so a single failure loses a whole slice of the work.
+## Callers that do not inspect the results end up silently missing tiles or
+## uploads. Retry the failed slice serially, and fail loudly if that also fails.
+.retryFailedSerially <- function(results, items, FUN, what, verbose, ...) {
+  failed <- vapply(results, function(x) inherits(x, c("try-error", "error")), logical(1))
+  if (!any(failed)) {
+    return(results)
+  }
+  messagePreProcess(.message$forkChildFailed(sum(failed), what), verbose = verbose)
+  results[failed] <- lapply(items[failed], function(i) {
+    tryCatch(FUN(i, ...), error = function(e) e)
+  })
+  stillFailed <- vapply(results, function(x) inherits(x, c("try-error", "error")), logical(1))
+  if (any(stillFailed)) {
+    stop(.message$forkChildFailedHard(sum(stillFailed), what), call. = FALSE)
+  }
+  results
+}
+
 
 tile_raster_write_auto <- function(raster_path, out_dir, tileGrid, all_tile_names, nx = 10, ny = 5,
                                    datatype = NULL,
@@ -281,9 +319,23 @@ tile_raster_write_auto <- function(raster_path, out_dir, tileGrid, all_tile_name
       # isAllNA <- terra::allNA(tile)[1] %in% TRUE
       # if (isAllNA %in% FALSE) {
 
-        terra::writeRaster(tile, spec$path, datatype = datatype,
-                           overwrite = FALSE,
-                           gdal = c("COMPRESS=LZW", "TILED=YES"))
+        ## NUM_THREADS=1 is load-bearing, not a tuning knob. mclapply() forks,
+        ## and fork() carries only the calling thread into the child; a child
+        ## that then asks GDAL for its own worker pool deadlocks on mutex state
+        ## inherited from the parent's pool, and hangs forever. Measured: with a
+        ## default write in the child this deadlocks whenever the parent has
+        ## ever done a plain terra::writeRaster() (which allocates a pool that
+        ## is never released); with NUM_THREADS=1 it completes. The parent
+        ## having a pool is harmless on its own -- it is the child creating one
+        ## that hangs -- so this one option is the whole fix, and it holds
+        ## regardless of what the caller did beforehand or which terra they run.
+        ## `datatype = NULL` together with `gdal =` throws Rcpp::not_compatible
+        ## in terra (>= 1.9.34, still in 1.9.46), so drop the NULL rather than
+        ## pass it -- `datatype` here defaults to NULL.
+        wrArgs <- list(tile, spec$path, overwrite = FALSE,
+                       gdal = c("COMPRESS=LZW", "TILED=YES", "NUM_THREADS=1"))
+        if (!is.null(datatype)) wrArgs$datatype <- datatype
+        do.call(terra::writeRaster, wrArgs)
         return(paste("Saved:", spec$path))
       # }
     } else {
@@ -294,11 +346,14 @@ tile_raster_write_auto <- function(raster_path, out_dir, tileGrid, all_tile_name
   messagePreProcess("Creating tiles ...", verbose = verbose)
 
   # Choose parallel or sequential based on OS
-  if (.Platform$OS.type == "unix" && requireNamespace("parallel")) {
-    numCoresToUse <- min(getOption("mc.cores"), numCoresToUse(max = length(tile_specs)))
+  if (isUnix() && requireNamespace("parallel")) {
+    numCoresToUse <- .parallelCores(maxN = length(tile_specs))
     results <- parallel::mclapply(
       tile_specs, process_tile,
       mc.cores = numCoresToUse, datatype = datatype)
+    results <- .retryFailedSerially(results, tile_specs, process_tile,
+                                    what = "tiles", verbose = verbose,
+                                    datatype = datatype)
   } else {
     results <- lapply(tile_specs, process_tile, datatype = datatype)
   }
@@ -358,13 +413,15 @@ upload_tiles_to_drive_url_parallel <- function(local_dir, drive_folder_url, this
   }
 
   # Upload in parallel on Linux/macOS, sequential on Windows
-  if (.Platform$OS.type == "unix" && requireNamespace("parallel")) {
-    numCoresToUse <- min(getOption("mc.cores"), numCoresToUse(max = 7))
-    # numCoresToUse <- numCoresToUse(max = 7) # more than 7 on a fast internet connection
-                         # tends to be slower; but this will depend on connection speed
+  if (isUnix() && requireNamespace("parallel")) {
+    ## network-bound, so NOT core-derived and not capped by `mc.cores`: more than
+    ## ~7 concurrent uploads tends to be slower, depending on connection speed
+    numCoresToUse <- .parallelUpload()
     results <- parallel::mclapply(
       tif_files, upload_one,
       mc.cores = numCoresToUse)
+    results <- .retryFailedSerially(results, tif_files, upload_one,
+                                    what = "uploads", verbose = verbose)
   } else {
     results <- lapply(tif_files, upload_one)
   }
@@ -470,10 +527,56 @@ best_square_grid <- function(m, n, min_tiles = 1, max_tiles = 1000) {
 }
 
 
+## `geodata::gadm()` has no default for `path`: it falls back to geodata_path(),
+## which errors ("you need to provide a path, or set a default path") on any
+## machine where the user has not configured one -- CI, and a new user. Prefer
+## their geodata config if they have one, then reproducible's shared-downloads
+## location (the option meant for exactly this: large files reused across
+## projects), and only then the package's own input default, which is under
+## tempdir() and so is safe to write to without asking.
+.gadmPath <- function() {
+  if (.requireNamespace("geodata")) {
+    p <- tryCatch(geodata::geodata_path(), error = function(e) "")
+    if (length(p) && nzchar(p[1])) {
+      return(p[1])
+    }
+  }
+  shared <- .getDestinationPathShared()
+  base <- if (length(shared) && nzchar(shared[1])) {
+    shared[1]
+  } else {
+    getOption("reproducible.inputPath", file.path(tempdir(), "reproducible", "input"))
+  }
+  checkPath(file.path(base, "geodata"), create = TRUE)
+}
+
 makeTileGridFromGADMcode <- function(tileGrid, numTiles = NULL, crs) {
-  g <- geodata::gadm(tileGrid, resolution = 2) |> Cache()
+  ## an error here (no path, server down, network) routes into the same fallback
+  ## as a NULL return, just below
+  gadmErr <- NULL
+  ## resolving the location can itself fail (e.g. an unwritable directory), so
+  ## it is inside the same fallback
+  gadmPath <- tryCatch(.gadmPath(), error = function(e) {
+    gadmErr <<- conditionMessage(e)
+    NULL
+  })
+  g <- if (is.null(gadmPath)) {
+    NULL
+  } else {
+    tryCatch(geodata::gadm(tileGrid, resolution = 2, path = gadmPath) |> Cache(),
+             error = function(e) {
+               gadmErr <<- conditionMessage(e)
+               NULL
+             })
+  }
   if (is.null(g) || (is.character(g) && isTRUE(g == "NULL"))) {
-    # most likely geodata server is down
+    ## geodata unavailable: no path configured, server down, or no network. Say
+    ## so -- the fallback silently changes which area gets tiled.
+    warning(.message$gadmFallback(
+      tileGrid,
+      if (is.null(gadmPath)) "<no download location could be resolved>" else gadmPath,
+      gadmErr
+    ), call. = FALSE)
     tileExt <- terra::ext(c(xmin = -2342000, xmax = 3011000, ymin = 5860000, ymax = 9436000))
     tilePoly2 <- tileExt
   } else {
@@ -800,6 +903,29 @@ numCoresToUse <- function(min = 2, max = NULL) {
   #              detectActiveCores(), # estimate actively used ones
   #            max)
   # max(min, max)
+}
+
+## CPU-bound parallelism (tiling). Unlike the network knobs this one *is* core
+## shaped, and `mc.cores` still applies because it is the standard base-R control
+## for forking. `reproducible.parallel.cores` overrides the detected default.
+.parallelCores <- function(maxN = NULL) {
+  n <- .parallelOptInt(getOption("reproducible.parallel.cores", NULL))
+  if (is.null(n)) {
+    ## numCoresToUse() returns NULL when the Suggested `parallelly` is absent
+    ## (e.g. an `_R_CHECK_DEPENDS_ONLY_` leg); without a fallback that would
+    ## silently collapse to 1 and serialize all CPU work.
+    n <- .parallelOptInt(numCoresToUse(max = maxN))
+    if (is.null(n)) {
+      dc <- suppressWarnings(as.integer(parallel::detectCores())[1])
+      n <- if (is.na(dc) || dc < 2L) 2L else max(2L, dc - 1L)
+      if (!is.null(maxN)) n <- min(n, maxN)
+    }
+  } else if (!is.null(maxN)) {
+    n <- min(n, maxN)
+  }
+  mcc <- .parallelOptInt(getOption("mc.cores", NULL))
+  if (!is.null(mcc)) n <- min(n, mcc)
+  .forkLimit(n)
 }
 
 # Classify a remote-supplied hash string into a content-hash algorithm or

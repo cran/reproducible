@@ -10,8 +10,8 @@ S3method(.unwrap,list)
 S3method(.wrap,default)
 S3method(.wrap,environment)
 S3method(.wrap,list)
+S3method(asPath,"NULL")
 S3method(asPath,character)
-S3method(asPath,null)
 S3method(assessDataType,default)
 S3method(cropInputs,default)
 S3method(fixErrors,default)
@@ -82,9 +82,9 @@ export(assessDataType)
 export(basename2)
 export(cacheId)
 export(cc)
-export(checkAndMakeCloudFolderID)
 export(checkPath)
 export(clearCache)
+export(clearUrlLog)
 export(compareNA)
 export(convertPaths)
 export(convertRasterPaths)
@@ -94,7 +94,6 @@ export(cropInputs)
 export(cropTo)
 export(dataType2)
 export(detectActiveCores)
-export(downloadFile)
 export(extractFromCache)
 export(fixErrors)
 export(fixErrorsIn)
@@ -102,14 +101,14 @@ export(gdalMask)
 export(gdalProject)
 export(gdalResample)
 export(getRelative)
-export(internetExists)
 export(isUpdated)
 export(linkOrCopy)
+export(listGoogleDriveFolder)
 export(listNamed)
-export(loadFile)
 export(loadFromCache)
 export(makeMemoisable)
 export(makeRelative)
+export(makeUrlRemap)
 export(maskInputs)
 export(maskTo)
 export(maxFn)
@@ -134,7 +133,7 @@ export(postProcessTo)
 export(preProcess)
 export(preProcessParams)
 export(prepInputs)
-export(prepInputsCOG)
+export(prepInputsLog)
 export(prepInputsWithTiles)
 export(prepopulateCacheAsync)
 export(projectInputs)
@@ -172,61 +171,73 @@ exportMethods(.tagsByClass)
 exportMethods(Filenames)
 exportMethods(checkPath)
 exportMethods(clearCache)
+exportMethods(coerce)
 exportMethods(keepCache)
 exportMethods(mergeCache)
 exportMethods(normPath)
 exportMethods(showCache)
 exportMethods(studyAreaName)
 import(methods)
-importFrom(data.table,":=")
-importFrom(data.table,.N)
-importFrom(data.table,.SD)
-importFrom(data.table,as.data.table)
-importFrom(data.table,copy)
-importFrom(data.table,data.table)
-importFrom(data.table,fread)
-importFrom(data.table,is.data.table)
-importFrom(data.table,rbindlist)
-importFrom(data.table,set)
-importFrom(data.table,setDF)
-importFrom(data.table,setDT)
-importFrom(data.table,setcolorder)
-importFrom(data.table,setindex)
-importFrom(data.table,setkeyv)
-importFrom(data.table,setnames)
-importFrom(data.table,setorderv)
+importFrom(data.table,
+  ":=",
+  .N,
+  .SD,
+  as.data.table,
+  copy,
+  data.table,
+  fread,
+  is.data.table,
+  rbindlist,
+  set,
+  setDF,
+  setDT,
+  setcolorder,
+  setindex,
+  setkeyv,
+  setnames,
+  setorderv
+)
 importFrom(digest,digest)
 importFrom(fpCompare,"%==%")
-importFrom(fs,is_absolute_path)
-importFrom(fs,path_abs)
-importFrom(fs,path_expand)
-importFrom(fs,path_join)
-importFrom(fs,path_norm)
+importFrom(fs,
+  is_absolute_path,
+  path_abs,
+  path_expand,
+  path_join,
+  path_norm
+)
+importFrom(lifecycle,deprecated)
 importFrom(lobstr,obj_size)
-importFrom(methods,"slot<-")
-importFrom(methods,.S4methods)
-importFrom(methods,formalArgs)
-importFrom(methods,is)
-importFrom(methods,new)
-importFrom(methods,selectMethod)
-importFrom(methods,setGeneric)
-importFrom(methods,setMethod)
-importFrom(methods,slot)
-importFrom(methods,slotNames)
-importFrom(stats,na.omit)
-importFrom(stats,runif)
-importFrom(stats,setNames)
-importFrom(utils,capture.output)
-importFrom(utils,download.file)
-importFrom(utils,getFromNamespace)
-importFrom(utils,head)
-importFrom(utils,isS3stdGeneric)
-importFrom(utils,methods)
-importFrom(utils,modifyList)
-importFrom(utils,object.size)
-importFrom(utils,packageVersion)
-importFrom(utils,read.table)
-importFrom(utils,tail)
-importFrom(utils,untar)
-importFrom(utils,unzip)
-importFrom(utils,write.table)
+importFrom(methods,
+  "slot<-",
+  .S4methods,
+  formalArgs,
+  is,
+  new,
+  selectMethod,
+  setGeneric,
+  setMethod,
+  slot,
+  slotNames
+)
+importFrom(stats,
+  na.omit,
+  runif,
+  setNames
+)
+importFrom(utils,
+  capture.output,
+  download.file,
+  getFromNamespace,
+  head,
+  isS3stdGeneric,
+  methods,
+  modifyList,
+  object.size,
+  packageVersion,
+  read.table,
+  tail,
+  untar,
+  unzip,
+  write.table
+)

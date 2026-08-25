@@ -307,7 +307,7 @@ test_that("preProcess works, but gives a warning when supplying pkg", {
 test_that("message when files from archive are already present", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.zip"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.zip"
   noisyOutput <- capture.output(
     ccc <- testthat::capture_output(
       ras <- reproducible::preProcess(
@@ -325,7 +325,7 @@ test_that("message when files from archive are already present", {
 test_that("message when file is a shapefile", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/shapefileTest.zip"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/shapefileTest.zip"
   noisyOutput <- capture.output(
     ccc <- testthat::capture_output(testthat::expect_message({
       ras <- reproducible::preProcess(url = url, destinationPath = tmpdir)
@@ -336,7 +336,7 @@ test_that("message when file is a shapefile", {
 test_that("preProcess succeeds when targetFile extension is unknown", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/unknownTargetFile.zip"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/unknownTargetFile.zip"
   # preProcess does not load the object, so an unrecognised extension should
   # not error; funChar is left NULL and the file is still extracted.
   noisyOutput <- capture.output(
@@ -351,7 +351,7 @@ test_that("preProcess succeeds when targetFile extension is unknown", {
 test_that("When supplying two files without archive, when archive and files have different names", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/twoKnownFiles.zip"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/twoKnownFiles.zip"
   noisyOutput <- capture.output(
     ccc <- testthat::capture_output(testthat::expect_error({
       ras <- reproducible::preProcess(
@@ -366,7 +366,7 @@ test_that("When supplying two files without archive, when archive and files have
 test_that("message when archive has two known files (raster and shapefile)", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url <- "https://github.com/tati-micheletti/host/raw/master/data/knownFiles.zip"
+  url <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/knownFiles.zip"
   noisyOutput <- capture.output(
     ccc <- testthat::capture_output(testthat::expect_error({
       ras <- reproducible::preProcess(
@@ -382,7 +382,7 @@ test_that("message when archive has two known files (raster and shapefile)", {
 test_that("message when extracting a file that is already present", {
   skip_on_cran()
   testInit("terra", needInternet = TRUE)
-  url1 <- "https://github.com/tati-micheletti/host/raw/master/data/rasterTest.zip"
+  url1 <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/rasterTest.zip"
   noisyOutput <- capture.output({
     ccc <- testthat::capture_output({
       ras <- reproducible::preProcess(
@@ -392,13 +392,13 @@ test_that("message when extracting a file that is already present", {
       )
     })
   })
-  url2 <- "https://github.com/tati-micheletti/host/raw/master/data/shapefileTest.zip"
+  url2 <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/shapefileTest.zip"
   noisyOutput <- capture.output({
     ccc <- testthat::capture_output({
       shp <- reproducible::preProcess(url = url2, destinationPath = tmpdir)
     })
   })
-  url3 <- "https://github.com/tati-micheletti/host/raw/master/data/knownFiles.zip"
+  url3 <- "https://github.com/PredictiveEcology/reproducible/releases/download/v3.1.1/knownFiles.zip"
   noisyOutput <- capture.output({
     ccc <- testthat::capture_output({
       testthat::expect_message({
@@ -471,7 +471,7 @@ test_that("lightweight tests for preProcess code coverage", {
   expect_true(is.data.frame(preProcessParams(4)))
 
   # test purge
-  localFileLuxSm <- system.file("ex/luxSmall.shp", package = "reproducible")
+  localFileLuxSm <- system.file("ex/luxSmall/luxSmall.shp", package = "reproducible")
   capture.output(la <- prepInputs(targetFile = localFileLuxSm, destinationPath = tmpdir))
   csf <- dir(pattern = "CHECKSUMS", path = tmpdir, full.names = TRUE)
   a <- file.info(csf)
@@ -685,4 +685,42 @@ test_that("PR#358 if dwnld already exists, was missing nested paths", {
     )
   )
   testthat::expect_true(file.exists(ras$targetFilePath))
+})
+
+test_that("direct preProcess() suppresses target/fun guessing messages; prepInputs keeps them", {
+  testInit("terra")
+
+  # Build a local archive with two same-type candidate files so the target is
+  # ambiguous -> exercises the "Picking the last one" guessing path. No internet
+  # needed (local zip).
+  srcDir <- checkPath(file.path(tmpdir, "guessSrc"), create = TRUE)
+  saveRDS(1:10, file.path(srcDir, "aaa.rds"))
+  saveRDS(11:20, file.path(srcDir, "bbb.rds"))
+  arch <- file.path(tmpdir, "twoFiles.zip")
+  owd <- setwd(srcDir)
+  zipOK <- tryCatch(utils::zip(arch, files = c("aaa.rds", "bbb.rds"), flags = "-q"),
+                    error = function(e) e)
+  setwd(owd)
+  skip_if(is(zipOK, "error") || !file.exists(arch), "zip not available")
+
+  # Direct preProcess() never loads the object into R, so the guessing messages
+  # are noise and must be suppressed -- but the result still resolves.
+  ppMsgs <- capture_messages(
+    pp <- preProcess(archive = arch,
+                     destinationPath = checkPath(file.path(tmpdir, "ppDest"), create = TRUE))
+  )
+  expect_false(any(grepl("targetFile was not specified", ppMsgs)))
+  expect_false(any(grepl("More than one possible files to load", ppMsgs)))
+  expect_false(any(grepl("Picking the last one", ppMsgs)))
+  expect_true(file.exists(pp$targetFilePath))
+
+  # prepInputs() loads the object, so the same guessing messages are relevant
+  # and must still be shown.
+  piMsgs <- capture_messages(
+    pi <- prepInputs(archive = arch,
+                     destinationPath = checkPath(file.path(tmpdir, "piDest"), create = TRUE))
+  )
+  expect_true(any(grepl("targetFile was not specified", piMsgs)))
+  expect_true(any(grepl("Picking the last one", piMsgs)))
+  expect_identical(pi, 11:20) # "Picking the last one" == bbb.rds
 })

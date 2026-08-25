@@ -13,6 +13,43 @@
 .message$stopNeedArchive <- function(archive)
   paste0("Please install.packages('archive') to extract files from \n", archive)
 
+.message$forkChildFailedTxt <- "some parallel workers failed; retrying those serially"
+
+.message$forkChildFailed <- function(n, what)
+  paste0(.message$forkChildFailedTxt, " (", n, " ", what,
+         "). mclapply() marks every value a dead worker was given as failed, so ",
+         "ignoring this would silently drop them.")
+
+.message$forkChildFailedHard <- function(n, what)
+  paste0(n, " ", what, " could not be completed, even serially")
+
+.message$gadmFallbackTxt <- "could not retrieve GADM boundaries"
+
+.message$gadmFallback <- function(tileGrid, path, err = NULL)
+  paste0(
+    .message$gadmFallbackTxt, " for ", encodeString(tileGrid, quote = "'"),
+    if (!is.null(err) && nzchar(err)) paste0(": ", err) else "",
+    ".\n  Using a fixed Canada-wide extent for the tile grid instead, so the ",
+    "tiles may not match your area of interest.",
+    "\n  Downloads were attempted into: ", path,
+    "\n  To keep them across sessions, set `geodata::geodata_path()` or ",
+    "`options(reproducible.destinationPathShared = )`."
+  )
+
+## `fun` may be a function, a quoted call, a symbol, or the name of a function as
+## a string (optionally "pkg::name"). Each form resolves through a different
+## lookup, and each lookup failing on its own reports only what it happened to
+## hit -- "object 'hello' not found", "there is no package called 'nopkg'", or,
+## for an unresolvable symbol, "use of NULL environment is defunct". None name
+## the argument at fault, which is unhelpful for the mistake that actually
+## produces them: passing a *filename* as `fun`.
+.message$stopFunNotResolvedTxt <-
+  "`fun` should be a valid function, the name of that function, or a quoted call"
+
+.message$stopFunNotResolved <- function(fun)
+  paste0(.message$stopFunNotResolvedTxt, "; could not resolve '",
+         paste(format(fun), collapse = " "), "'")
+
 .message$Greps <- list(
   studyArea_Spatial = "The \\'studyArea\\' provided is not a Spatial\\* object.",
   rasterToMatch_Raster = "The \\'rasterToMatch\\' provided is not a Raster\\* object.",
@@ -508,6 +545,8 @@ messageStripColor <- function(o)
 .txtUnableToAccessIndex <- "unable to access index"
 
 cliCol <- function(col) {
+  if (is.function(col)) # `messageColour*` options may hold a colour function directly
+    return(col)
   if (!startsWith(col, "col_"))
     col <- paste0("col_", col)
   getFromNamespace(col, asNamespace("cli"))

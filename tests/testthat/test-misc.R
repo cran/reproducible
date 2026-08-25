@@ -1,3 +1,11 @@
+test_that("cliCol accepts colour names and colour functions", {
+  ## colour-name string (the default `messageColour*` option form)
+  expect_identical(cliCol("red"), cliCol("col_red"))
+  ## a colour function held directly in the option must pass through untouched,
+  ## not be fed to startsWith() (which errors with "non-character object(s)")
+  expect_identical(cliCol(cli::col_red), cli::col_red)
+})
+
 test_that("test miscellaneous fns (part 1)", {
   # ONLY RELEVANT FOR RASTERS
   testInit("raster", tmpFileExt = c(".tif", ".grd"))
@@ -117,6 +125,52 @@ test_that("guessAtTargetAndFun works correctly", {
   )
 })
 
+test_that("guessAtTargetAndFun: messageGuessing = FALSE suppresses guessing messages", {
+  testInit("terra")
+
+  twoFiles <- c("hi.rds", "hello.rds")
+
+  # messageGuessing = TRUE (the prepInputs path, where a load follows): the
+  # target/fun guessing messages are shown.
+  msgsOn <- capture_messages(
+    resOn <- .guessAtTargetAndFun(
+      targetFilePath = NULL, filesExtracted = twoFiles,
+      fun = "readRDS", messageGuessing = TRUE
+    )
+  )
+  expect_true(any(grepl("targetFile was not specified", msgsOn)))
+  expect_true(any(grepl("More than one possible files to load", msgsOn)))
+  expect_true(any(grepl("Picking the last one", msgsOn)))
+
+  # messageGuessing = FALSE (direct preProcess(), which never loads): the same
+  # messages must be suppressed.
+  msgsOff <- capture_messages(
+    resOff <- .guessAtTargetAndFun(
+      targetFilePath = NULL, filesExtracted = twoFiles,
+      fun = "readRDS", messageGuessing = FALSE
+    )
+  )
+  expect_false(any(grepl("targetFile was not specified", msgsOff)))
+  expect_false(any(grepl("More than one possible files to load", msgsOff)))
+  expect_false(any(grepl("Picking the last one", msgsOff)))
+
+  # ... but the returned targetFile/fun are identical regardless of messaging
+  # (it still picks the last candidate so the result remains usable).
+  expect_identical(resOff$targetFilePath, resOn$targetFilePath)
+  expect_identical(resOff$fun, resOn$fun)
+  expect_identical(resOff$targetFilePath, "hello.rds")
+
+  # fun = NA already short-circuits before any guessing, so no messages regardless.
+  msgsNA <- capture_messages(
+    resNA <- .guessAtTargetAndFun(
+      targetFilePath = NULL, filesExtracted = twoFiles,
+      fun = NA, messageGuessing = TRUE
+    )
+  )
+  expect_false(any(grepl("targetFile was not specified", msgsNA)))
+  expect_false(any(grepl("Picking the last one", msgsNA)))
+})
+
 test_that("unrar is working as expected", {
   testInit("terra", tmpFileExt = c(".tif", ".grd"))
 
@@ -151,18 +205,35 @@ test_that("test miscellaneous fns (part 2)", {
     add = TRUE
   )
 
+  ## Give this test its own derived cloud folder name.
+  ##
+  ## cloudFolderFromCacheRepo() is basename(dirname(x))_basename(x), so for the
+  ## default session cache (<tempdir>/reproducible/cache) it strips the random
+  ## tempdir and yields the CONSTANT "reproducible_cache" -- identical on every
+  ## machine and every CI job. With 9 jobs running concurrently against one
+  ## Drive account they each create a folder of that name at the Drive root, and
+  ## the drive_ls() below then fails with "Doesn't uniquely identify exactly one
+  ## folder or shared drive". Pointing cachePath at this test's own random
+  ## directory makes the derived name unique per job.
+  withr::local_options(reproducible.cachePath = tmpCache)
+
+  ## Likewise unique per run. "testy" was a fixed folder name created at the
+  ## Drive ROOT by every concurrent job, so resolving it by name could find
+  ## zero, one or several folders depending on who else was mid-run.
+  testyName <- paste0("testy", rndstr(1, 6))
+
   ras <- terra::rast(terra::ext(0, 1, 0, 1), resolution = 1, vals = 1)
   ras <- terra::writeRaster(ras, filename = tmpfile[1], overwrite = TRUE)
 
-  skip_if_service_account_releaseVer_NotLinux()
+  skip_if_not_releaseVer_Linux()
 
   gdriveLs1 <- data.frame(name = "GADM", id = "sdfsd", drive_resource = list(sdfsd = 1))
   tmpCloudFolderID <- checkAndMakeCloudFolderID(create = TRUE)
   gdriveLs <- driveLs(cloudFolderID = NULL, "sdfsdf")
   expect_true(NROW(gdriveLs) == 0)
-  expect_true(is(checkAndMakeCloudFolderID("testy"), "dribble") ||
-    is(checkAndMakeCloudFolderID("testy"), "character"))
-  cloudFolderID <- checkAndMakeCloudFolderID("testy", create = TRUE)
+  expect_true(is(checkAndMakeCloudFolderID(testyName), "dribble") ||
+    is(checkAndMakeCloudFolderID(testyName), "character"))
+  cloudFolderID <- checkAndMakeCloudFolderID(testyName, create = TRUE)
   testthat::with_mocked_bindings(
     retry = function(..., retries = 1) TRUE,
     {
@@ -188,7 +259,7 @@ test_that("test miscellaneous fns (part 2)", {
   mess1 <- capture_messages(expect_error(expect_warning({
     a <- cloudDownload(
       outputHash = "sdfsd", newFileName = "test.tif",
-      gdriveLs = gdriveLs1, cloudFolderID = "testy", cachePath = tmpCache
+      gdriveLs = gdriveLs1, cloudFolderID = testyName, cachePath = tmpCache
     )
   })))
   expect_true(sum(grepl("Downloading cloud copy of test\\.tif", mess1)) == 1)

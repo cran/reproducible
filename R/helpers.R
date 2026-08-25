@@ -204,6 +204,9 @@ isInteractive <- function() interactive()
 #' @param x A character vector of paths
 #' @export
 #' @return Same as [base::basename()]
+#' @examples
+#' basename2(NULL)
+#' basename2("/home/user/file.txt")
 #'
 basename2 <- function(x) {
   if (is.null(x)) {
@@ -240,6 +243,10 @@ basename2 <- function(x) {
 #' @return
 #' As with `try`, so the successfully returned `return()` from the `expr` or a `try-error`.
 #'
+#' @examples
+#' # retries a flaky expression; here it simply succeeds on the first try
+#' retry(rnorm(1), retries = 3)
+#'
 #' @export
 retry <- function(expr, envir = parent.frame(), retries = 5,
                   exponentialDecayBase = 1.3, silent = TRUE,
@@ -256,7 +263,7 @@ retry <- function(expr, envir = parent.frame(), retries = 5,
     if ( hasRutils) {
       # wrap the expr with R.utils::withTimeout
       expr2 <- append(append(list(R.utils::withTimeout), exprSub),
-                      list(timeout = getOption("reproducible.timeout", 1200), onTimeout = "error"))
+                      list(timeout = getOption("reproducible.timeout", 12000), onTimeout = "error"))
       exprSub <- as.call(expr2)
     }
 
@@ -339,6 +346,27 @@ isCI <- function() {
 #' @keywords internal
 isWindows <- function() identical(.Platform$OS.type, "windows")
 
+#' Test whether system is unix-alike (macOS, Linux, BSD, ...)
+#'
+#' `.Platform$OS.type` is only ever "unix" or "windows", so this is the exact
+#' complement of [isWindows()]. Provided as a helper so tests can override it
+#' with `testthat::local_mocked_bindings()`, which is impossible when the check
+#' is written inline against `.Platform`.
+#' @keywords internal
+isUnix <- function() identical(.Platform$OS.type, "unix")
+
+#' Test whether system is Linux specifically
+#'
+#' Distinct from [isUnix()], which is TRUE on macOS too. Use `isUnix()` where
+#' something needs any unix-alike, and this where it must be Linux -- e.g. the
+#' `futurePlan` and forking paths, which are enabled on Linux only.
+#' @keywords internal
+isLinux <- function() {
+  Sys.info()[["sysname"]] |>
+    tolower() |>
+    identical("linux")
+}
+
 #' @keywords internal
 isMac <- function() {
   Sys.info()[["sysname"]] |>
@@ -397,7 +425,8 @@ fileExt <- function(x) {
   ifelse(pos > -1L, substring(x, pos + 1L), "")
 }
 
-isDirectory <- function(pathnames, mustExist = TRUE) {
+isDirectory <- function(pathnames, mustExist = TRUE, probe = FALSE,
+                        verbose = getOption("reproducible.verbose", 1)) {
   keep <- is.character(pathnames)
   if (length(pathnames) == 0) {
     return(logical())
@@ -413,6 +442,17 @@ isDirectory <- function(pathnames, mustExist = TRUE) {
       id <- isGoogleDriveDirectory(pathnames)
     } else {
       id <- grepl("/$|\\\\$", pathnames)
+      # A trailing slash is a positive signal, never a negative one: plenty of
+      #   directory urls are written without it. `probe = TRUE` asks the server
+      #   about the ones that look like they could be a directory. Off by
+      #   default so this stays a cheap, offline predicate for every other
+      #   caller.
+      if (isTRUE(probe)) {
+        maybe <- !id & grepl("^[a-z][a-z0-9+.-]*://", pathnames)
+        if (any(maybe))
+          id[maybe] <- vapply(pathnames[maybe], .remoteDirProbe, logical(1),
+                              verbose = verbose, USE.NAMES = FALSE)
+      }
     }
   }
   names(id) <- origPn
@@ -533,6 +573,10 @@ methodFormals <- function(fun, signature = character(), envir = parent.frame()) 
 #' @return
 #' A function, that will be the evaluated, parsed character
 #' string, e.g., `eval(parse(text = "terra::rast"))`
+#' @examplesIf requireNamespace("terra", quietly = TRUE)
+#' # returns the function named by getOption("reproducible.rasterRead")
+#' rr <- getOption("reproducible.rasterRead")
+#' rr
 rasterRead <- function(...) {
   eval(parse(text = getOption("reproducible.rasterRead")))(...)
 }
@@ -662,7 +706,7 @@ layerNamesDelimiter <- "_%%_"
 #'
 #' @return Logical, `TRUE` if internet site exists, `FALSE` otherwise
 #'
-#' @export
+#' @keywords internal
 #' @name internetExists
 #' @rdname internetExists
 internetExists <- function() {
@@ -706,6 +750,10 @@ prefixCacheId <- function(cacheId) {
 #'
 #' @return The `cacheId` if this was part of a `Cache` call. Otherwise `NULL`
 #'
+#' @examples
+#' # An object that was never Cached has no cacheId
+#' cacheId(1:10)
+#'
 #' @export
 cacheId <- function(obj) {
   whHasCacheId <- which(grepl("cacheId:", attr(obj, "tags")))
@@ -731,17 +779,15 @@ cacheId <- function(obj) {
 #'   pattern and exceeding the CPU usage threshold. Returns `NULL` with a
 #'   message if run on Windows.
 #'
-#' @examples
-#' \dontrun{
-#'   detectActiveCores(pattern = "R", minCPU = 30)
-#' }
+#' @examplesIf !identical(.Platform$OS.type, "windows")
+#' detectActiveCores(pattern = "R", minCPU = 30)
 #'
 #' @note This function uses the `ps -ef` system command and regular expressions
 #'   to parse CPU usage. It may not be portable across all Unix variants.
 #'
 #' @export
 detectActiveCores <- function(pattern = "", minCPU = 50) {
-  if (!identical(.Platform$OS.type, "windows")) {
+  if (!isWindows()) {
     a0 <- system("ps -ef", intern = TRUE)[-1]
     a4 <- grep(pattern, a0, value = TRUE)
     a5 <- gsub("^.*[[:digit:]]* [[:digit:]]* ([[:digit:]]{1,3}) .*$",
@@ -773,6 +819,28 @@ detectActiveCores <- function(pattern = "", minCPU = 50) {
           "please use '", replacementName, "' instead.")
   .pkgEnv$.deprecMsgEmitted <- c(emitted, optName)
   invisible()
+}
+
+# The effective digest version, an integer. `reproducible.digestVersion` is the
+# single going-forward control; it supersedes the (still-honoured) booleans
+# `reproducible.digestV3` and `reproducible.digestV4`. Resolution order:
+#   1. `reproducible.digestVersion`, if set to a valid integer;
+#   2. else derived from the superseded booleans (digestV4 = TRUE -> 4;
+#      digestV3 = FALSE -> 2);
+#   3. else the default, 4.
+# Used as `.digestVersion() >= N` at the points that switch digest behaviour
+# (>= 3: the hash assembly added in the reproducible package v3.x; >= 4:
+# platform-stable sf/SpatVector). N here is the digest-algorithm version, not
+# the reproducible package version.
+.digestVersion <- function() {
+  dv <- getOption("reproducible.digestVersion", NULL)
+  if (!is.null(dv)) {
+    dv <- suppressWarnings(as.integer(dv)[1])
+    if (!is.na(dv)) return(dv)
+  }
+  if (isTRUE(getOption("reproducible.digestV4", FALSE))) return(4L)
+  if (isFALSE(getOption("reproducible.digestV3", TRUE))) return(2L)
+  4L
 }
 
 #' @keywords internal
