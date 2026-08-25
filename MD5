@@ -1,6 +1,6 @@
-71248b6bdf52ee79cd43f11ab1fb20bc *DESCRIPTION
+c3b516a1abc4e0d59b6936eb75b55cce *DESCRIPTION
 252af076bdd2f9c203748c1f608ec2f9 *NAMESPACE
-3dd20d8c4117a2c75c4629c541179fc3 *NEWS.md
+6889bcd2085f178f1f12954c0ab56909 *NEWS.md
 67d7479444d11f9553cdab3f6e399777 *R/DBI.R
 bece982b9fcc578e9db30561d5558d5e *R/cache-call.R
 a62b6a5fc9a7743e876f554fccc4c3de *R/cache-digest.R
@@ -18,9 +18,9 @@ bf53cf30d1765d7a36cfae9197430d41 *R/checksums.R
 c79fdf1df7bb8efba2665e32fd8d7b70 *R/downloadTileAndUpload.R
 b765ffcc7d3c884b51ffe6ef5291f50f *R/exportedMethods.R
 a0bf33b68ef96c787c91c9d4fbfed365 *R/gis.R
-18e03024090cdb4acfac7075c3069289 *R/helpers.R
+640953e398005551978a036fea70ab37 *R/helpers.R
 ab80e709f898af1b59f2ec8d2176d15c *R/listNamed.R
-565bc14881bcf99f13bc3428f1f16810 *R/messages.R
+d41f51fb0bf3ca06a85c7036808c0fd0 *R/messages.R
 870ed29cd688431ff698cea4574f3288 *R/objectSize.R
 f90f733d87d0bc9d18bae357608de947 *R/options.R
 8ee7c735e27b0bcad42587d3fcd59b54 *R/packages.R
@@ -29,7 +29,7 @@ d41d8cd98f00b204e9800998ecf8427e *R/pipe.R
 cebf18d3a07b315d7ebba7ff3c64d29d *R/postProcess.R
 8747e83a9fdb1f502807be4effcc7b0b *R/postProcessTo.R
 4948149babaec276e6ff52df4d41d010 *R/preProcess.R
-5d152c30e9ee56691c1579abcb044cfb *R/prepInputs.R
+2711d6725e09a68d21ca713b044fd77d *R/prepInputs.R
 433f9f42f194def45cafd9bac353ee72 *R/prepInputsCOG.R
 d41d8cd98f00b204e9800998ecf8427e *R/reproducible-deprecated.R
 630ada4b43c419b0ed0e4b56136ccb3f *R/reproducible-package.R
@@ -40,13 +40,13 @@ d41d8cd98f00b204e9800998ecf8427e *R/reproducible-deprecated.R
 8b5f9adf9c7b6fdb924f86ed970bdb89 *R/terra-migration.R
 5143aa96face62fd5c1d25a41466cacd *R/urlLog.R
 cbcd639b6756e675be0668f4edb4cf4b *R/zzz.R
-85d6b207bc0efc4a6b547bc4ec92391a *README.md
+3c0f5ff8fc5ce2c8e36fee3c26c93c02 *README.md
 74dc09af83d9ed17c39cc20175bba5c9 *build/vignette.rds
 a7c4a824e82df46a9d14ae09cf529916 *inst/CITATION
-4499ac3a5bbc4de6391718d82a0625b3 *inst/WORDLIST
+11215c50b71a709b7abdf2bc5d2a4feb *inst/WORDLIST
 d5ef0e5ffd588d30a671478f7f1959aa *inst/doc/Intro-to-Cache.R
 2e712e925bb6c39cd86c6a2d63c4a8e4 *inst/doc/Intro-to-Cache.Rmd
-410bdfe9ade1566e232527b62adeee89 *inst/doc/Intro-to-Cache.html
+a6a6063a6cc36a050a07e5239ab0ab5d *inst/doc/Intro-to-Cache.html
 e6920c5630b244b8656c8759bfd98748 *inst/ex/NFDB_point_small.zip
 038ac1b32204f8dc2e373a939d324a7f *inst/ex/SCANFI_small.tif
 14e7b46c00d7ede68e45970291d4f9fe *inst/ex/ecozone_shp.zip
@@ -187,7 +187,7 @@ c736088d7a7e87401b3e0bdc7bd0d7d5 *tests/test-all.R
 b65d39a61668b67a0572bb1f10071c5c *tests/testthat/_snaps/destinationPathShared.md
 df9a6f6924c2cfa182dc6f9d52994634 *tests/testthat/helper-allEqual.R
 e2a04defd70ea5ac2afa567a4ed3d39c *tests/testthat/setup.R
-23b5f75f96062cd2e2c1fcc725562067 *tests/testthat/test-archiveExtractBinary.R
+3a8697beaf63ef1c9e4395063ae91b0f *tests/testthat/test-archiveExtractBinary.R
 b1a115a3f21648d124e3f5212bce4042 *tests/testthat/test-archiveFormats.R
 918d13eecc655e0d2129c651dc266dc5 *tests/testthat/test-archiveHelpers.R
 a29ad63c3778d01e06ce935cff3a9c40 *tests/testthat/test-argValidation.R

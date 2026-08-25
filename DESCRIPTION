@@ -18,8 +18,8 @@ SystemRequirements: 'unrar' (Linux/macOS) or '7-Zip' (Windows) to work
         with '.rar' files.
 URL: https://reproducible.predictiveecology.org,
         https://github.com/PredictiveEcology/reproducible
-Date: 2026-08-24
-Version: 3.2.0
+Date: 2026-08-25
+Version: 3.2.1
 Authors@R: 
     c(person(given = "Eliot J B",
              family = "McIntire",
@@ -75,7 +75,7 @@ Collate: 'DBI.R' 'cache-call.R' 'cache-digest.R' 'cache-helpers.R'
         'reproducible-package.R' 'search.R' 'showCacheEtc.R'
         'spatialObjects-class.R' 'terra-migration.R' 'urlLog.R' 'zzz.R'
 NeedsCompilation: no
-Packaged: 2026-08-25 04:38:20 UTC; emcintir
+Packaged: 2026-08-25 19:32:29 UTC; emcintir
 Author: Eliot J B McIntire [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-6914-8316>),
   Alex M Chubaty [aut] (ORCID: <https://orcid.org/0000-0001-7146-8135>),
@@ -86,4 +86,4 @@ Author: Eliot J B McIntire [aut, cre] (ORCID:
     of Natural Resources Canada [cph]
 Maintainer: Eliot J B McIntire <eliot.mcintire@canada.ca>
 Repository: CRAN
-Date/Publication: 2026-08-25 11:00:12 UTC
+Date/Publication: 2026-08-25 22:40:02 UTC
