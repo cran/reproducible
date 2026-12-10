@@ -5,6 +5,20 @@ useSuggests <- !(tolower(Sys.getenv("_R_CHECK_DEPENDS_ONLY_")) == "true")
 
 knitr::opts_chunk$set(eval = hasSuggests && useSuggests)
 
+## ----geo-drive, eval = FALSE--------------------------------------------------
+# led <- CacheGeoLedger("fitsByPolygon.rds",
+#                       remote = "https://drive.google.com/drive/folders/<folder id>",
+#                       destinationPath = "inputs", key = "polygonID")
+# 
+# # anyone: the rows that overlap the study area (an sf object; 0 rows if none)
+# rows <- CacheGeoRead(led, area = studyArea)
+# 
+# # a writer: replaces the row with the same polygonID, uploads only if the file changed
+# CacheGeoWrite(led, newRow)
+# 
+# # read, and fit only what is missing
+# rows <- CacheGeo(led, area = studyArea, compute = function(area) fitThisPolygon(area))
+
 ## ----function-level, echo=TRUE------------------------------------------------
 library(reproducible)
 library(data.table)
